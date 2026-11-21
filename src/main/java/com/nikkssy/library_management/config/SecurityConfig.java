@@ -1,14 +1,20 @@
 package com.nikkssy.library_management.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nikkssy.library_management.config.rateLimit.RateLimitIpFilter;
+import com.nikkssy.library_management.config.rateLimit.RateLimitPolicyResolver;
+import com.nikkssy.library_management.config.rateLimit.RateLimitUserFilter;
 import com.nikkssy.library_management.security.jwthandler.CustomAccessDeniedHandler;
 import com.nikkssy.library_management.security.jwthandler.CustomAuthenticationEntryPoint;
 import com.nikkssy.library_management.security.oAuthHandler.GoogleAuthFailureHandler;
 import com.nikkssy.library_management.security.oAuthHandler.GoogleAuthSuccessHandler;
+import com.nikkssy.library_management.services.helper.ratelimit.RateLimitEnforcer;
 import com.nikkssy.library_management.services.helper.security.jwt.CustomUserDetailsService;
 import com.nikkssy.library_management.services.helper.security.oAuth.CustomOidcUserService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -20,7 +26,11 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.security.oauth2.jwt.*;
@@ -71,7 +81,9 @@ public class SecurityConfig {
             HttpSecurity http,
             DaoAuthenticationProvider authenticationProvider,
             JwtAuthenticationConverter jwtAuthenticationConverter,
-            @Qualifier("auth-jwtDecoder") JwtDecoder jwtDecoder
+            @Qualifier("auth-jwtDecoder") JwtDecoder jwtDecoder,
+            RateLimitIpFilter rateLimitIpFilter,
+            RateLimitUserFilter rateLimitUserFilter
     ) throws Exception {
 
         return http
@@ -170,6 +182,16 @@ public class SecurityConfig {
                         )
                 )
 
+                .addFilterBefore(
+                        rateLimitIpFilter,
+                        UsernamePasswordAuthenticationFilter.class
+                )
+
+                .addFilterAfter(
+                        rateLimitUserFilter,
+                        BearerTokenAuthenticationFilter.class
+                )
+
                 .build();
     }
 
@@ -177,7 +199,9 @@ public class SecurityConfig {
     @Bean
     @Order(1)
     public SecurityFilterChain oauth2SecurityFilterChain(
-            HttpSecurity http
+            HttpSecurity http,
+            RateLimitIpFilter rateLimitIpFilter,
+            RateLimitUserFilter rateLimitUserFilter
     ) throws Exception {
 
         return http
@@ -229,6 +253,16 @@ public class SecurityConfig {
                         )
                 )
 
+                .addFilterBefore(
+                        rateLimitIpFilter,
+                        OAuth2AuthorizationRequestRedirectFilter.class
+                )
+
+                .addFilterAfter(
+                        rateLimitUserFilter,
+                        SecurityContextHolderFilter.class
+                )
+
                 .build();
     }
 
@@ -273,4 +307,58 @@ public class SecurityConfig {
 
         return converter;
     }
+
+
+
+    @Bean
+    public RateLimitIpFilter rateLimitIpFilter(
+            RateLimitPolicyResolver policyResolver,
+            RateLimitEnforcer rateLimitEnforcer,
+            ObjectMapper objectMapper
+    ) {
+        return new RateLimitIpFilter(
+                policyResolver,
+                rateLimitEnforcer,
+                objectMapper
+        );
+    }
+
+    @Bean
+    public FilterRegistrationBean<RateLimitIpFilter>
+    rateLimitIpFilterRegistration(RateLimitIpFilter filter) {
+
+        FilterRegistrationBean<RateLimitIpFilter> registration =
+                new FilterRegistrationBean<>(filter);
+
+        // The filter must run through Spring Security only.
+        registration.setEnabled(false);
+
+        return registration;
+    }
+
+    @Bean
+    public RateLimitUserFilter rateLimitUserFilter(
+            RateLimitPolicyResolver policyResolver,
+            RateLimitEnforcer rateLimitEnforcer,
+            ObjectMapper objectMapper
+    ) {
+        return new RateLimitUserFilter(
+                policyResolver,
+                rateLimitEnforcer,
+                objectMapper
+        );
+    }
+
+    @Bean
+    public FilterRegistrationBean<RateLimitUserFilter>
+    rateLimitUserFilterRegistration(RateLimitUserFilter filter) {
+
+        FilterRegistrationBean<RateLimitUserFilter> registration =
+                new FilterRegistrationBean<>(filter);
+
+        registration.setEnabled(false);
+
+        return registration;
+    }
+
 }

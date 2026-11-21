@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -705,6 +706,46 @@ public class GlobalException {
         );
     }
 
+
+
+    /*
+     * ============================================================
+     * 429 - Too Many Requests
+     * ============================================================
+     */
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ErrorResponse> handleRateLimitExceeded(
+            RateLimitExceededException exception,
+            HttpServletRequest request
+    ) {
+
+        HttpStatus status = HttpStatus.TOO_MANY_REQUESTS;
+
+        long retryAfterSeconds = Math.max(
+                1,
+                (exception.getRetryAfterMillis() + 999) / 1000
+        );
+
+        log.warn(
+                "Rate limit exceeded | method={} | path={} | retryAfter={}s",
+                request.getMethod(),
+                request.getRequestURI(),
+                retryAfterSeconds
+        );
+
+        return ResponseEntity
+                .status(status)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfterSeconds))
+                .body(new ErrorResponse(
+                        false,
+                        exception.getMessage(),
+                        LocalDateTime.now(),
+                        status.value(),
+                        request.getRequestURI()
+                ));
+    }
+
+
     /*
      * ============================================================
      * 415 - Unsupported Content Type
@@ -765,4 +806,5 @@ public class GlobalException {
                         request.getRequestURI()
                 ));
     }
+
 }
