@@ -33,7 +33,7 @@ import java.util.Set;
 @Getter
 @Setter
 @NoArgsConstructor
-public class Users {
+public class Users extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -103,10 +103,6 @@ public class Users {
     )
     private Set<UserAuthProvider> authProviders = new HashSet<>();
 
-    @CreationTimestamp
-    @Column(nullable = false, updatable = false)
-    private LocalDateTime createdAt;
-
     @Column(nullable = false)
     @ColumnDefault("false")
     private boolean emailVerified = false;
@@ -114,10 +110,6 @@ public class Users {
     @Column(nullable = false)
     @ColumnDefault("false")
     private boolean phoneVerified = false;
-
-    @UpdateTimestamp
-    @Column(nullable = false)
-    private LocalDateTime updatedAt;
 
     // Maintain both sides of the relationship
     public void addAuthProvider(UserAuthProvider authProvider) {

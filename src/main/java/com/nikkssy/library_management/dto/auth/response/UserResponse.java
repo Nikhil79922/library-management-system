@@ -1,10 +1,8 @@
-
 package com.nikkssy.library_management.dto.auth.response;
 
-import com.nikkssy.library_management.entity.enums.AuthProvider;
 import com.nikkssy.library_management.entity.enums.Role;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 public record UserResponse(
 
@@ -20,7 +18,7 @@ public record UserResponse(
         Boolean phoneVerified,
         Boolean enabled,
         Role role,
-        LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        Instant createdAt,
+        Instant updatedAt
 
 ) {}

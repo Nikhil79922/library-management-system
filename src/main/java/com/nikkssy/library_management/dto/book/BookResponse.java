@@ -1,6 +1,7 @@
 package com.nikkssy.library_management.dto.book;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -25,8 +26,8 @@ public record BookResponse(
         String coverImageUrl,
         Boolean active,
 
-        LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        Instant createdAt,
+        Instant updatedAt
 
 ) {
 }

@@ -1,6 +1,6 @@
 package com.nikkssy.library_management.dto.genre;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 public record GenreResponse(
@@ -16,7 +16,7 @@ public record GenreResponse(
 
         List<SubGenreResponse> subGenres,
 
-        LocalDateTime createdDate,
-        LocalDateTime updatedDate
+        Instant createdDate,
+        Instant updatedDate
 
 ) {}

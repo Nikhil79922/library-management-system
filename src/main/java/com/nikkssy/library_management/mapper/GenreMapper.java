@@ -51,8 +51,8 @@ public class GenreMapper {
                         ? genre.getParentGenre().getId()
                         : null,
                 subGenres,
-                genre.getCreatedDate(),
-                genre.getUpdatedDate()
+                genre.getCreatedAt(),
+                genre.getUpdatedAt()
         );
     }
 

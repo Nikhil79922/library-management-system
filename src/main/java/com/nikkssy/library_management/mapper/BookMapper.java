@@ -118,7 +118,6 @@ public class BookMapper {
                 book.getPrice(),
                 book.getCoverImageUrl(),
                 book.getActive(),
-
                 book.getCreatedAt(),
                 book.getUpdatedAt()
         );

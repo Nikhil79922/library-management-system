@@ -31,7 +31,7 @@ import java.util.List;
 @Getter
 @Setter
 @NoArgsConstructor
-public class Genre {
+public class Genre extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -77,15 +77,6 @@ public class Genre {
             cascade = CascadeType.REMOVE
     )
     private List<Genre> subGenres = new ArrayList<>();
-
-    // Audit fields
-    @CreationTimestamp
-    @Column(nullable = false, updatable = false)
-    private LocalDateTime createdDate;
-
-    @UpdateTimestamp
-    @Column(nullable = false)
-    private LocalDateTime updatedDate;
 
     @PrePersist
     @PreUpdate
