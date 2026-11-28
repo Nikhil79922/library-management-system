@@ -1,16 +1,17 @@
 package com.nikkssy.library_management.services.businessLogic.auth;
 
+import com.nikkssy.library_management.dto.Users.UserResponse;
 import com.nikkssy.library_management.dto.auth.request.*;
 import com.nikkssy.library_management.dto.auth.response.RegistrationResponse;
 import com.nikkssy.library_management.entity.UserAuthProvider;
 import com.nikkssy.library_management.entity.enums.AuthProvider;
 import com.nikkssy.library_management.entity.enums.OtpPurpose;
 import com.nikkssy.library_management.entity.enums.Role;
-import com.nikkssy.library_management.exception.AccessDeniedException;
-import com.nikkssy.library_management.exception.IllegalArgumentException;
+import com.nikkssy.library_management.exception.*;
 import com.nikkssy.library_management.dto.auth.response.AuthResult;
 import com.nikkssy.library_management.entity.RefreshToken;
 import com.nikkssy.library_management.entity.Users;
+import com.nikkssy.library_management.exception.IllegalArgumentException;
 import com.nikkssy.library_management.mapper.auth.AuthResultMapper;
 import com.nikkssy.library_management.mapper.UserMapper;
 import com.nikkssy.library_management.model.CustomUserDetails;
@@ -29,10 +30,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.lang.IllegalStateException;
 
 @Slf4j
 @Service
@@ -68,6 +72,14 @@ public class AuthService implements AuthServiceImpl {
 
         Users user = userMapper.toEntity(registerRequest);
 
+        // CHANGED: a phone number can belong to only one account.
+        if (userRepository.existsByCountryCodeAndPhone(
+                user.getCountryCode(),
+                user.getPhone()
+        )) {
+            throw new IllegalArgumentException("Phone number is already registered");
+        }
+
         user.setPassword(
                 passwordEncoder.encode(registerRequest.password())
         );
@@ -91,6 +103,24 @@ public class AuthService implements AuthServiceImpl {
                 false,
                 false
         );
+    }
+
+    @Override
+    @Transactional
+    public void resendRegistrationOtp(String email) {
+
+        Users user = userRepository.findByEmailIgnoreCase(email.trim())
+                .orElseThrow(() ->
+                        new IllegalArgumentException("User not found")
+                );
+
+        if (user.isEmailVerified()) {
+            throw new IllegalArgumentException(
+                    "Email is already verified"
+            );
+        }
+
+        otpService.generateAndSendRegistrationEmailOtp(user);
     }
 
 
@@ -306,13 +336,13 @@ public class AuthService implements AuthServiceImpl {
 
         Users user = userDetails.getUser();
 
-        // Ensure registration is completed.
-        if (!user.isEmailVerified() ||
-                !user.isPhoneVerified()) {
+        // CHANGED: tell the frontend which step is pending.
+        if (!user.isEmailVerified()) {
+            throw new RegistrationIncompleteException("EMAIL");
+        }
 
-            throw new AccessDeniedException(
-                    "Please complete your email and phone verification before logging in."
-            );
+        if (!user.isPhoneVerified()) {
+            throw new RegistrationIncompleteException("PHONE");
         }
 
         // Generate access token.
@@ -326,6 +356,46 @@ public class AuthService implements AuthServiceImpl {
                 accessToken,
                 refreshToken,
                 user
+        );
+    }
+
+    // RESUME INCOMPLETE REGISTRATION
+    @Override
+    @Transactional
+    public RegistrationResponse resumeRegistration(LoginRequest request) {
+
+        // Password check first: only the account owner can trigger OTPs.
+        Authentication authentication =
+                authenticationManager.authenticate(
+                        new UsernamePasswordAuthenticationToken(
+                                request.usernameOrEmail(),
+                                request.password()
+                        )
+                );
+
+        Users user = ((CustomUserDetails) authentication.getPrincipal()).getUser();
+
+        if (!Boolean.TRUE.equals(user.getEnabled())) {
+            throw new AccessDeniedException("Account is disabled.");
+        }
+
+        if (user.isEmailVerified() && user.isPhoneVerified()) {
+            throw new IllegalArgumentException(
+                    "Registration is already complete. Please log in."
+            );
+        }
+
+        // Start from the first pending step.
+        if (!user.isEmailVerified()) {
+            otpService.generateAndSendRegistrationEmailOtp(user);
+        } else {
+            return sendPhoneOtp(user.getEmail());
+        }
+
+        return authResultMapper.toRegistrationResponse(
+                user.getEmail(),
+                user.isEmailVerified(),
+                user.isPhoneVerified()
         );
     }
 
@@ -375,14 +445,49 @@ public class AuthService implements AuthServiceImpl {
     @Override
     @Transactional
     public void sendEmailLoginOtp(EmailOtpLoginRequest request) {
-
-        // Silent for unknown or ineligible users, so the response
-        // can't be used to find out which emails are registered.
+        // Any verification state is allowed; silent for unknown or disabled users.
         userRepository.findByEmailIgnoreCase(request.email().trim())
-                .ifPresent( user-> {
-                    validateOtpLoginEligibility(user);
-                    otpService.generateAndSendLoginEmailOtp(user);
-                });
+                .filter(user -> Boolean.TRUE.equals(user.getEnabled()))
+                .ifPresent(otpService::generateAndSendLoginEmailOtp);
+    }
+
+    // LOGIN WITH EMAIL OTP: VERIFY
+    // CHANGED: noRollbackFor also covers AccessDeniedException, so the
+    // email stays verified when the phone step can't continue.
+    @Override
+    @Transactional(noRollbackFor = {
+            RegistrationIncompleteException.class,
+            AccessDeniedException.class
+    })
+    public AuthResult verifyEmailLoginOtp(VerifyEmailOtpLoginRequest request) {
+
+        Users user = userRepository.findByEmailIgnoreCase(request.email().trim())
+                .orElseThrow(() -> new IllegalArgumentException("Invalid or expired OTP"));
+
+        if (!Boolean.TRUE.equals(user.getEnabled())) {
+            throw new IllegalArgumentException("Invalid or expired OTP");
+        }
+
+        otpService.verifyOtp(OtpPurpose.LOGIN_EMAIL, user.getEmail(), request.otp());
+
+        // The OTP proves email ownership.
+        user.setEmailVerified(true);
+
+        // Phone pending (both unverified, or only the phone left): ask for the phone OTP.
+        if (!user.isPhoneVerified()) {
+
+            // CHANGED: Google user who never added a phone number.
+            if (user.getPhone() == null || user.getPhone().isBlank()) {
+                throw new AccessDeniedException(
+                        "Please sign in with Google to finish adding your phone number."
+                );
+            }
+
+            otpService.generateAndLogRegistrationPhoneOtp(user);
+            throw new RegistrationIncompleteException("PHONE");
+        }
+
+        return issueTokens(user);
     }
 
     // LOGIN WITH PHONE OTP: SEND
@@ -390,36 +495,19 @@ public class AuthService implements AuthServiceImpl {
     @Transactional
     public void sendPhoneLoginOtp(PhoneOtpLoginRequest request) {
 
-       userRepository.findByCountryCodeAndPhone(
+        userRepository.findByCountryCodeAndPhone(
                         request.countryCode().trim(),
                         request.phoneNumber().trim()
                 )
-                .ifPresent( user-> {
-                            validateOtpLoginEligibility(user);
-                            otpService.generateAndLogLoginPhoneOtp(user);
+                .filter(user -> Boolean.TRUE.equals(user.getEnabled()))
+                .ifPresent(user -> {
+                    // Email not verified: send the user through registration verification.
+                    if (!user.isEmailVerified()) {
+                        throw new RegistrationIncompleteException("EMAIL");
+                    }
+                    // Email verified: proceed, whether or not the phone is verified.
+                    otpService.generateAndLogLoginPhoneOtp(user);
                 });
-
-    }
-
-    // LOGIN WITH EMAIL OTP: VERIFY
-    @Override
-    @Transactional
-    public AuthResult verifyEmailLoginOtp(VerifyEmailOtpLoginRequest request) {
-
-        Users user = userRepository.findByEmailIgnoreCase(request.email().trim())
-                .orElseThrow(() ->
-                        new IllegalArgumentException("Invalid or expired OTP")
-                );
-
-        otpService.verifyOtp(
-                OtpPurpose.LOGIN_EMAIL,
-                user.getEmail(),
-                request.otp()
-        );
-
-        if(!user.isEmailVerified())  user.setEmailVerified(true);
-
-        return issueTokens(user);
     }
 
     // LOGIN WITH PHONE OTP: VERIFY
@@ -431,34 +519,26 @@ public class AuthService implements AuthServiceImpl {
                         request.countryCode().trim(),
                         request.phoneNumber().trim()
                 )
-                .orElseThrow(() ->
-                        new IllegalArgumentException("Invalid or expired OTP")
-                );
+                .orElseThrow(() -> new IllegalArgumentException("Invalid or expired OTP"));
 
-        validateOtpLoginEligibility(user);
+        if (!Boolean.TRUE.equals(user.getEnabled())) {
+            throw new IllegalArgumentException("Invalid or expired OTP");
+        }
+
+        if (!user.isEmailVerified()) {
+            throw new RegistrationIncompleteException("EMAIL");
+        }
 
         otpService.verifyOtp(
                 OtpPurpose.LOGIN_PHONE,
                 user.getCountryCode() + ":" + user.getPhone(),
                 request.otp()
         );
-        if(!user.isPhoneVerified())  user.setPhoneVerified(true);
+
+        // The OTP proves phone ownership, so verify it and log in.
+        user.setPhoneVerified(true);
 
         return issueTokens(user);
-    }
-
-    // Same eligibility rules as password login.
-    private void validateOtpLoginEligibility(Users user) {
-
-        if (!Boolean.TRUE.equals(user.getEnabled())) {
-            throw new AccessDeniedException("Account is disabled.");
-        }
-
-        if (!user.isEmailVerified() || !user.isPhoneVerified()) {
-            throw new AccessDeniedException(
-                    "Please complete your email and phone verification before logging in."
-            );
-        }
     }
 
     private AuthResult issueTokens(Users user) {
@@ -515,6 +595,21 @@ public class AuthService implements AuthServiceImpl {
                 refreshToken,
                 user
         );
+    }
+
+    @Override
+    public UserResponse getCurrentUser() {
+        String username = SecurityContextHolder.getContext().getAuthentication().getName().toString();
+        Users userDetail = userRepository.findByUsername(username).orElseThrow(
+                () -> new NotFoundException("User not found.")
+        );
+
+        if (!userDetail.getEnabled()) {
+            throw new UserStatusException("User is already disabled");
+        }
+
+        return userMapper.toResponse(userDetail);
+
     }
 
 

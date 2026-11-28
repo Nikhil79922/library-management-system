@@ -1,4 +1,4 @@
-package com.nikkssy.library_management.config;
+package com.nikkssy.library_management.config.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

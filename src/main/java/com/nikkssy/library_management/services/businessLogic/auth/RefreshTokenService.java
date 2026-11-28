@@ -92,11 +92,11 @@ public class RefreshTokenService implements RefreshTokenServiceImpl{
 
         int revokedCount = refreshTokenRepository.revokeAllByUserName(userName);
 
-        if (revokedCount == 0) {
-            throw new IllegalStateException(
-                    "No active refresh tokens found for user ID: " + userName
-            );
-        }
+//        if (revokedCount == 0) {
+//            throw new IllegalStateException(
+//                    "No active refresh tokens found for user ID: " + userName
+//            );
+//        }
         return revokedCount;
     }
 }

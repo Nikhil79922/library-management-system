@@ -1,4 +1,4 @@
-package com.nikkssy.library_management.config;
+package com.nikkssy.library_management.config.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nikkssy.library_management.config.rateLimit.RateLimitIpFilter;
@@ -11,9 +11,9 @@ import com.nikkssy.library_management.security.oAuthHandler.GoogleAuthSuccessHan
 import com.nikkssy.library_management.services.helper.ratelimit.RateLimitEnforcer;
 import com.nikkssy.library_management.services.helper.security.jwt.CustomUserDetailsService;
 import com.nikkssy.library_management.services.helper.security.oAuth.CustomOidcUserService;
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -27,16 +27,17 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
-import org.springframework.security.oauth2.jwt.*;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
-import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
-import java.util.Collections;
+
+import java.util.List;
 
 @Configuration
 @EnableWebSecurity
@@ -112,6 +113,7 @@ public class SecurityConfig {
                                 "/api/auth/reset-password",
 
                                 // Local email and phone OTP
+                                "/api/auth/otp/email/resend",
                                 "/api/auth/otp/email/verify",
                                 "/api/auth/otp/phone/send",
                                 "/api/auth/otp/phone/verify",
@@ -124,6 +126,7 @@ public class SecurityConfig {
 
                                 //Admin Login
                                 "/api/admin/auth/login",
+                                "/api/auth/registration/resume",
                                 "/api/admin/auth/refresh-token",
                                 "/api/admin/auth/logout"
                         ).permitAll()
@@ -214,7 +217,7 @@ public class SecurityConfig {
                         "/api/auth/phone/register",
                         "/api/auth/phone/verify"
                 )
-
+                .csrf(csrf -> csrf.disable())
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(
                                 SessionCreationPolicy.IF_REQUIRED
@@ -266,19 +269,20 @@ public class SecurityConfig {
                 .build();
     }
 
-    public CorsConfigurationSource corsConfigurationSource(){
-        return new CorsConfigurationSource() {
-            @Override
-            public  CorsConfiguration getCorsConfiguration(HttpServletRequest request) {
-                CorsConfiguration cfs = new CorsConfiguration();
-                cfs.setAllowCredentials(true);
-                cfs.addAllowedOrigin("*");  // include the FE domain url
-                cfs.setAllowedMethods(Collections.singletonList("*"));
-                cfs.setAllowedHeaders(Collections.singletonList("*"));
-                cfs.setExposedHeaders(Collections.singletonList("Authorization"));
-                cfs.setMaxAge(3600L);
-                return cfs;
-            }
+    @Value("${app.frontend.base-url}")
+    private String frontendBaseUrl;
+
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        return request -> {
+            CorsConfiguration cfs = new CorsConfiguration();
+            cfs.setAllowCredentials(true);
+            cfs.addAllowedOrigin(frontendBaseUrl);
+            cfs.setAllowedMethods(List.of("*"));
+            cfs.setAllowedHeaders(List.of("*"));
+            cfs.setExposedHeaders(List.of("Authorization"));
+            cfs.setMaxAge(3600L);
+            return cfs;
         };
     }
 

@@ -1,7 +1,6 @@
 
-package com.nikkssy.library_management.config;
+package com.nikkssy.library_management.config.security;
 
-import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;

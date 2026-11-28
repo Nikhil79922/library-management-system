@@ -1,4 +1,4 @@
-package com.nikkssy.library_management.config;
+package com.nikkssy.library_management.config.security;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;

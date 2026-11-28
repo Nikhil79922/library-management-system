@@ -1,4 +1,3 @@
-
 package com.nikkssy.library_management.config.rateLimit;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -18,6 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -116,8 +116,11 @@ public class RateLimitUserFilter extends OncePerRequestFilter {
                     .getClaimAsString("userId");
         }
 
-        // Google OIDC identity mapping will be added
-        // when we introduce the custom OIDC principal.
+        // Google OIDC session (phone registration / verification)
+        if (principal instanceof OidcUser oidcUser) {
+
+            return "google:" + oidcUser.getSubject();
+        }
 
         return null;
     }

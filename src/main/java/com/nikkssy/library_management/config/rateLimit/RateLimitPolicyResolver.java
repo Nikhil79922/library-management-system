@@ -30,7 +30,9 @@ public class RateLimitPolicyResolver {
 
         if (isPost(method, path,
                 "/api/auth/login",
-                "/api/admin/auth/login")) {
+                "/api/admin/auth/login",
+                "/api/auth/registration/resume"
+                )) {
             return List.of("login-ip", "login-identifier");
         }
 
@@ -39,6 +41,7 @@ public class RateLimitPolicyResolver {
         // ==================================
 
         if (isPost(method, path,
+                "/api/auth//otp/email/resend",
                 "/api/auth/otp/phone/send",
                 "/api/auth/otp/login/email/send",
                 "/api/auth/otp/login/phone/send")) {

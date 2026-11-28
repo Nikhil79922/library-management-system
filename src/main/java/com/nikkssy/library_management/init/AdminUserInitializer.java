@@ -10,13 +10,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @RequiredArgsConstructor
-public class AdminUserInitializer implements ApplicationRunner {
+public class AdminUserInitializer implements CommandLineRunner {
 
     private final UserRepository userRepository;
     private final UserAuthProviderRepository userAuthProviderRepository;
@@ -37,7 +38,7 @@ public class AdminUserInitializer implements ApplicationRunner {
 
     @Override
     @Transactional
-    public void run(ApplicationArguments args) {
+    public void run(String... args) throws Exception{
 
         if (userRepository.existsByRole(Role.ADMIN)) {
             return;

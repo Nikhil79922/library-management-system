@@ -1,11 +1,14 @@
 package com.nikkssy.library_management.services.impl.auth;
 
+import com.nikkssy.library_management.dto.Users.UserResponse;
 import com.nikkssy.library_management.dto.auth.request.*;
 import com.nikkssy.library_management.dto.auth.response.AuthResult;
 import com.nikkssy.library_management.dto.auth.response.RegistrationResponse;
 
 public interface AuthServiceImpl {
     RegistrationResponse register(RegisterRequest registerRequest);
+
+    void resendRegistrationOtp(String email);
 
     RegistrationResponse verifyEmailOtp(String email, String otp);
 
@@ -18,6 +21,8 @@ public interface AuthServiceImpl {
             RegisterPhoneRequest request
     );
     AuthResult login(LoginRequest loginRequest);
+
+    RegistrationResponse resumeRegistration(LoginRequest request);
 
     AuthResult refreshToken(String rawToken);
 
@@ -34,4 +39,6 @@ public interface AuthServiceImpl {
     AuthResult verifyPhoneLoginOtp(VerifyPhoneOtpLoginRequest request);
 
     AuthResult adminLogin(LoginRequest request);
+
+    UserResponse getCurrentUser();
 }

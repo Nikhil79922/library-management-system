@@ -1,4 +1,4 @@
-package com.nikkssy.library_management.dto.auth.response;
+package com.nikkssy.library_management.dto.Users;
 
 import com.nikkssy.library_management.entity.enums.Role;
 

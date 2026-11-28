@@ -43,6 +43,7 @@ public class JwtService {
                 .toList();
 
         return generateToken(
+                userDetails.getUser().getId(),
                 userDetails.getUsername(),
                 userDetails.getEmail(),
                 roles
@@ -55,6 +56,7 @@ public class JwtService {
         List<String> roles = List.of(user.getRole().name());
 
         return generateToken(
+                user.getId(),
                 user.getUsername(),
                 user.getEmail(),
                 roles
@@ -65,6 +67,7 @@ public class JwtService {
 
     // Common JWT generation logic
     private String generateToken(
+            Long userId,
             String username,
             String email,
             List<String> roles
@@ -77,6 +80,7 @@ public class JwtService {
                 .subject(username)
                 .issuedAt(now)
                 .expiresAt(now.plusSeconds(expiry))
+                .claim("userId", userId)
                 .claim("email", email)
                 .claim("roles", roles)
                 .build();

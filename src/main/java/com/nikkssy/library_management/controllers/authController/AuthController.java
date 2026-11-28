@@ -1,6 +1,6 @@
+package com.nikkssy.library_management.controllers.authController;
 
-package com.nikkssy.library_management.controllers;
-
+import com.nikkssy.library_management.dto.Users.UserResponse;
 import com.nikkssy.library_management.dto.auth.request.*;
 import com.nikkssy.library_management.dto.auth.response.AuthResult;
 import com.nikkssy.library_management.dto.auth.response.AuthResponse;
@@ -54,6 +54,24 @@ public class AuthController {
                                 HttpStatus.CREATED.value()
                         )
                 );
+    }
+
+    @PostMapping("/otp/email/resend")
+    public ResponseEntity<SuccessResponse<Void>> resendRegistrationOtp(
+            @Valid @RequestBody ResendRegistrationOtpRequest request
+    ) {
+
+        authService.resendRegistrationOtp(request.email());
+
+        return ResponseEntity.ok(
+                new SuccessResponse<>(
+                        true,
+                        "Registration OTP sent successfully.",
+                        null,
+                        LocalDateTime.now(),
+                        HttpStatus.OK.value()
+                )
+        );
     }
 
     @PostMapping("/otp/email/verify")
@@ -180,6 +198,26 @@ public class AuthController {
                                 HttpStatus.OK.value()
                         )
                 );
+    }
+
+
+    // Resume an incomplete registration (password login with email/phone not verified)
+    @PostMapping("/registration/resume")
+    public ResponseEntity<SuccessResponse<RegistrationResponse>> resumeRegistration(
+            @Valid @RequestBody LoginRequest request
+    ) {
+        RegistrationResponse result = authService.resumeRegistration(request);
+
+        return ResponseEntity.ok(
+                new SuccessResponse<>(
+                        true,
+                        // CHANGED
+                        "Verification code sent. Please complete your registration.",
+                        result,
+                        LocalDateTime.now(),
+                        HttpStatus.OK.value()
+                )
+        );
     }
 
     // Generate new access and refresh tokens
@@ -392,6 +430,23 @@ public class AuthController {
                                 HttpStatus.OK.value()
                         )
                 );
+    }
+
+    // CHANGED: leading slash
+    @GetMapping("/profile")
+    public ResponseEntity<SuccessResponse<UserResponse>> getProfile() {
+
+        UserResponse resData = authService.getCurrentUser();
+
+        return ResponseEntity.status(HttpStatus.OK).body(
+                new SuccessResponse<UserResponse>(
+                        true,
+                        "Logged in user detail fetched successfully",
+                        resData,
+                        LocalDateTime.now(),
+                        HttpStatus.OK.value()
+                )
+        );
     }
 
 }

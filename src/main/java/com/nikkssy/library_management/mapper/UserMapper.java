@@ -1,8 +1,9 @@
 
 package com.nikkssy.library_management.mapper;
 
+import com.nikkssy.library_management.dto.Users.UserListResponse;
 import com.nikkssy.library_management.dto.auth.request.RegisterRequest;
-import com.nikkssy.library_management.dto.auth.response.UserResponse;
+import com.nikkssy.library_management.dto.Users.UserResponse;
 import com.nikkssy.library_management.entity.UserAuthProvider;
 import com.nikkssy.library_management.entity.Users;
 import com.nikkssy.library_management.entity.enums.AuthProvider;
@@ -52,6 +53,18 @@ public class UserMapper {
         );
     }
 
+    public UserListResponse toListResponse(Users user) {
+
+        return new UserListResponse(
+                user.getId(),
+                user.getFullName(),
+                user.getUsername(),
+                user.getEmail(),
+                user.getEnabled(),
+                user.getRole()
+        );
+    }
+
     public Users toGoogleUser(
             String fullName,
             String email,
@@ -97,4 +110,6 @@ public class UserMapper {
 
         return authProvider;
     }
+
+
 }

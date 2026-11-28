@@ -1,6 +1,7 @@
 
-package com.nikkssy.library_management.controllers;
+package com.nikkssy.library_management.controllers.authController;
 
+import com.nikkssy.library_management.dto.Users.UserResponse;
 import com.nikkssy.library_management.dto.auth.request.LoginRequest;
 import com.nikkssy.library_management.dto.auth.response.AuthResult;
 import com.nikkssy.library_management.dto.auth.response.AuthResponse;
@@ -134,5 +135,22 @@ public class AdminAuthController {
                                 HttpStatus.OK.value()
                         )
                 );
+    }
+
+    @GetMapping("profile")
+    public ResponseEntity<SuccessResponse<UserResponse>> getProfile(){
+
+        UserResponse resData = authService.getCurrentUser();
+
+        return ResponseEntity.status(HttpStatus.OK).body(
+                new SuccessResponse<UserResponse>(
+                        true,
+                        "Logged in user detail fetched successfully",
+                        resData,
+                        LocalDateTime.now(),
+                        HttpStatus.OK.value()
+                )
+        );
+
     }
 }

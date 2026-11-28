@@ -1,5 +1,6 @@
 package com.nikkssy.library_management.exception;
 
+import com.nikkssy.library_management.config.mailDetails.MailProperties;
 import com.nikkssy.library_management.dto.commonRes.ErrorResponse;
 import com.nikkssy.library_management.dto.commonRes.ValidationResponse;
 import com.fasterxml.jackson.databind.JsonMappingException;
@@ -7,6 +8,7 @@ import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -16,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -31,11 +34,12 @@ import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import static org.springframework.core.NestedExceptionUtils.getRootCause;
-
 @ControllerAdvice
 @Slf4j
+@RequiredArgsConstructor
 public class GlobalException {
+
+    private final MailProperties mailProperties;
 
     /*
      * ============================================================
@@ -279,6 +283,29 @@ public class GlobalException {
                 ));
     }
 
+    /*
+     * ============================================================
+     * 409 - User Status Conflict
+     * ============================================================
+     */
+    @ExceptionHandler(UserStatusException.class)
+    public ResponseEntity<ValidationResponse> handleUserStatusException(
+            UserStatusException exception,
+            HttpServletRequest request
+    ) {
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(new ValidationResponse(
+                        false,
+                        exception.getMessage(),
+                        LocalDateTime.now(),
+                        HttpStatus.CONFLICT.value(),
+                        request.getRequestURI(),
+                        new HashMap<>()
+                ));
+    }
+
 
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ValidationResponse> handleConstraintViolation(
@@ -337,6 +364,61 @@ public class GlobalException {
                         "Invalid request path",
                         LocalDateTime.now(),
                         HttpStatus.BAD_REQUEST.value(),
+                        request.getRequestURI(),
+                        fieldErrors
+                ));
+    }
+
+
+    /*
+     * ============================================================
+     * 403 - Account Disabled
+     * ============================================================
+     */
+    @ExceptionHandler(DisabledException.class)
+    public ResponseEntity<ErrorResponse> handleDisabledException(
+            DisabledException exception,
+            HttpServletRequest request
+    ) {
+
+        String message = "Your account is currently disabled. "
+                + "Please contact our support team at "
+                + mailProperties.supportEmail()
+                + " for assistance.";
+
+        return ResponseEntity
+                .status(HttpStatus.FORBIDDEN)
+                .body(new ErrorResponse(
+                        false,
+                        message,
+                        LocalDateTime.now(),
+                        HttpStatus.FORBIDDEN.value(),
+                        request.getRequestURI()
+                ));
+    }
+
+
+    /*
+     * ============================================================
+     * 403 - Registration Incomplete (email/phone verification pending)
+     * ============================================================
+     */
+    @ExceptionHandler(RegistrationIncompleteException.class)
+    public ResponseEntity<ValidationResponse> handleRegistrationIncomplete(
+            RegistrationIncompleteException exception,
+            HttpServletRequest request
+    ) {
+
+        Map<String, String> fieldErrors = new HashMap<>();
+        fieldErrors.put("nextStep", exception.getNextStep());
+
+        return ResponseEntity
+                .status(HttpStatus.FORBIDDEN)
+                .body(new ValidationResponse(
+                        false,
+                        exception.getMessage(),
+                        LocalDateTime.now(),
+                        HttpStatus.FORBIDDEN.value(),
                         request.getRequestURI(),
                         fieldErrors
                 ));

@@ -1,4 +1,4 @@
-package com.nikkssy.library_management.controllers;
+package com.nikkssy.library_management.controllers.genreController;
 import com.nikkssy.library_management.dto.commonRes.PageResponse;
 import com.nikkssy.library_management.dto.commonRes.SuccessResponse;
 import com.nikkssy.library_management.dto.genre.GenreRequest;
@@ -20,24 +20,6 @@ import java.time.LocalDateTime;
 public class GenreController {
 
     private final GenreServicesImpl genreService;
-
-    // Create genre
-    @PostMapping
-    public ResponseEntity<SuccessResponse<GenreResponse>> createGenre(
-            @Valid @RequestBody GenreRequest genreRequest) {
-
-        GenreResponse resData = genreService.createGenre(genreRequest);
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(
-                new SuccessResponse<>(
-                        true,
-                        "Genre created successfully",
-                        resData,
-                        LocalDateTime.now(),
-                        HttpStatus.CREATED.value()
-                )
-        );
-    }
 
     // Get all genres with pagination
     @GetMapping
@@ -79,67 +61,11 @@ public class GenreController {
         );
     }
 
-    // Update genre
-    @PutMapping("/{id}")
-    public ResponseEntity<SuccessResponse<GenreResponse>> updateGenre(
-            @PathVariable Long id,
-            @Valid @RequestBody GenreRequest genreRequest) {
-
-        GenreResponse resData = genreService.updateGenre(id, genreRequest);
-
-        return ResponseEntity.ok(
-                new SuccessResponse<>(
-                        true,
-                        "Genre updated successfully",
-                        resData,
-                        LocalDateTime.now(),
-                        HttpStatus.OK.value()
-                )
-        );
-    }
-
-    // Soft delete genre
-    @DeleteMapping("/{id}")
-    public ResponseEntity<SuccessResponse<Void>> deleteGenre(
-            @PathVariable Long id) {
-
-        genreService.deleteGenre(id);
-
-        return ResponseEntity.ok(
-                new SuccessResponse<>(
-                        true,
-                        "Genre deactivated successfully",
-                        null,
-                        LocalDateTime.now(),
-                        HttpStatus.OK.value()
-                )
-        );
-    }
-
-    // Permanently delete genre
-    @DeleteMapping("/{id}/hard")
-    public ResponseEntity<SuccessResponse<Void>> hardDeleteGenre(
-            @PathVariable Long id) {
-
-        genreService.hardDeleteGenre(id);
-
-        return ResponseEntity.ok(
-                new SuccessResponse<>(
-                        true,
-                        "Genre permanently deleted successfully",
-                        null,
-                        LocalDateTime.now(),
-                        HttpStatus.OK.value()
-                )
-        );
-    }
-
     // Get active genres with subgenres
     @GetMapping("/active")
     public ResponseEntity<SuccessResponse<PageResponse<GenreResponse>>>
     getAllActiveGenresWithSubGenres(
             @PageableDefault(
-                    size = 10,
                     sort = "displayOrder",
                     direction = Sort.Direction.ASC
             ) Pageable pageable
@@ -164,7 +90,6 @@ public class GenreController {
     public ResponseEntity<SuccessResponse<PageResponse<GenreResponse>>>
     getTopOrderGenres(
             @PageableDefault(
-                    size = 10,
                     sort = "displayOrder",
                     direction = Sort.Direction.ASC
             ) Pageable pageable
