@@ -131,6 +131,13 @@ public class SecurityConfig {
                                 "/api/admin/auth/logout"
                         ).permitAll()
 
+                        // Swagger documentation
+                        .requestMatchers(
+                                "/swagger-ui.html",
+                                "/swagger-ui/**",
+                                "/v3/api-docs/**"
+                        ).permitAll()
+
                         // ==================================
                         // AUTHENTICATED ENDPOINTS
                         // ==================================

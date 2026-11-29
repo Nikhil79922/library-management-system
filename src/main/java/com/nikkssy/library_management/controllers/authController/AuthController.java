@@ -1,3 +1,4 @@
+
 package com.nikkssy.library_management.controllers.authController;
 
 import com.nikkssy.library_management.dto.Users.UserResponse;
@@ -9,9 +10,17 @@ import com.nikkssy.library_management.dto.commonRes.SuccessResponse;
 import com.nikkssy.library_management.services.helper.cookies.AuthCookieManagement;
 import com.nikkssy.library_management.services.impl.auth.AuthServiceImpl;
 import com.nikkssy.library_management.services.impl.auth.PasswordResetServiceImpl;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
@@ -30,12 +39,29 @@ import java.time.LocalDateTime;
 @RequiredArgsConstructor
 @Validated
 @Slf4j
+@Tag(
+        name = "User Authentication",
+        description = "User registration, authentication, OTP verification, password management and session management APIs"
+)
 public class AuthController {
 
     private final AuthServiceImpl authService;
     private final PasswordResetServiceImpl passwordResetService;
     private final AuthCookieManagement cookieManagement;
 
+
+    // =========================================
+    // USER REGISTRATION
+    // =========================================
+
+    @Operation(
+            summary = "Register a new user",
+            description = "Initiates user registration. Email and phone verification are required to complete registration."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Registration initiated successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid registration details")
+    })
     @PostMapping("/signup")
     public ResponseEntity<SuccessResponse<RegistrationResponse>> register(
             @Valid @RequestBody RegisterRequest request
@@ -56,6 +82,19 @@ public class AuthController {
                 );
     }
 
+
+    // =========================================
+    // REGISTRATION EMAIL OTP
+    // =========================================
+
+    @Operation(
+            summary = "Resend registration email OTP",
+            description = "Generates and sends a new email verification OTP for an existing registration."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Registration OTP sent successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid request")
+    })
     @PostMapping("/otp/email/resend")
     public ResponseEntity<SuccessResponse<Void>> resendRegistrationOtp(
             @Valid @RequestBody ResendRegistrationOtpRequest request
@@ -74,6 +113,15 @@ public class AuthController {
         );
     }
 
+
+    @Operation(
+            summary = "Verify registration email OTP",
+            description = "Verifies the email address using the OTP sent during registration."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Email verified successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid or expired OTP")
+    })
     @PostMapping("/otp/email/verify")
     public ResponseEntity<SuccessResponse<RegistrationResponse>> verifyEmailOtp(
             @Valid @RequestBody VerifyEmailOtpRequest request
@@ -96,6 +144,18 @@ public class AuthController {
     }
 
 
+    // =========================================
+    // REGISTRATION PHONE OTP
+    // =========================================
+
+    @Operation(
+            summary = "Send registration phone OTP",
+            description = "Generates and sends a phone verification OTP for the registered email account."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Phone verification OTP generated successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid request")
+    })
     @PostMapping("/otp/phone/send")
     public ResponseEntity<SuccessResponse<RegistrationResponse>> sendPhoneOtp(
             @Valid @RequestBody SendPhoneOtpRequest request
@@ -116,6 +176,14 @@ public class AuthController {
     }
 
 
+    @Operation(
+            summary = "Verify registration phone OTP",
+            description = "Verifies the phone number and completes registration. Returns authentication details and sets the refresh-token cookie."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Registration completed successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid or expired OTP")
+    })
     @PostMapping("/otp/phone/verify")
     public ResponseEntity<SuccessResponse<AuthResponse>> verifyPhoneOtp(
             @Valid @RequestBody VerifyPhoneOtpRequest request
@@ -146,6 +214,19 @@ public class AuthController {
     }
 
 
+    // =========================================
+    // GOOGLE AUTHENTICATION
+    // =========================================
+
+    @Operation(
+            summary = "Register phone number using Google authentication",
+            description = "Saves the phone number for the currently authenticated Google OIDC user. Requires an authenticated Google session."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Phone details saved successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid phone registration details"),
+            @ApiResponse(responseCode = "401", description = "Google authentication required")
+    })
     @PostMapping("/phone/register")
     public ResponseEntity<SuccessResponse<RegistrationResponse>> registerPhone(
             @Valid @RequestBody RegisterPhoneRequest request,
@@ -174,7 +255,20 @@ public class AuthController {
         );
     }
 
-    // Authenticate user
+
+    // =========================================
+    // PASSWORD AUTHENTICATION
+    // =========================================
+
+    @Operation(
+            summary = "User login",
+            description = "Authenticates a user using login credentials. Returns authentication details and sets the refresh-token cookie."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "User logged in successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid login request"),
+            @ApiResponse(responseCode = "401", description = "Invalid credentials")
+    })
     @PostMapping("/login")
     public ResponseEntity<SuccessResponse<AuthResponse>> login(
             @Valid @RequestBody LoginRequest request
@@ -201,17 +295,24 @@ public class AuthController {
     }
 
 
-    // Resume an incomplete registration (password login with email/phone not verified)
+    @Operation(
+            summary = "Resume incomplete registration",
+            description = "Resumes an incomplete password-based registration and initiates the required verification process."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Verification codes sent successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid registration credentials")
+    })
     @PostMapping("/registration/resume")
     public ResponseEntity<SuccessResponse<RegistrationResponse>> resumeRegistration(
             @Valid @RequestBody LoginRequest request
     ) {
+
         RegistrationResponse result = authService.resumeRegistration(request);
 
         return ResponseEntity.ok(
                 new SuccessResponse<>(
                         true,
-                        // CHANGED
                         "Verification code sent. Please complete your registration.",
                         result,
                         LocalDateTime.now(),
@@ -220,7 +321,19 @@ public class AuthController {
         );
     }
 
-    // Generate new access and refresh tokens
+
+    // =========================================
+    // TOKEN MANAGEMENT
+    // =========================================
+
+    @Operation(
+            summary = "Refresh authentication tokens",
+            description = "Uses the refreshToken cookie to generate new access and refresh tokens. The response updates the refresh-token cookie."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Tokens refreshed successfully"),
+            @ApiResponse(responseCode = "401", description = "Missing, expired or invalid refresh token")
+    })
     @PostMapping("/refresh-token")
     public ResponseEntity<SuccessResponse<AuthResponse>> refreshToken(
             @CookieValue("refreshToken") String refreshToken
@@ -246,7 +359,18 @@ public class AuthController {
                 );
     }
 
-    // Logout from current session
+
+    // =========================================
+    // SESSION MANAGEMENT
+    // =========================================
+
+    @Operation(
+            summary = "User logout",
+            description = "Revokes the current refresh-token session, if provided, and clears the refreshToken cookie."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "User logged out successfully")
+    })
     @PostMapping("/logout")
     public ResponseEntity<SuccessResponse<Void>> logout(
             @CookieValue(
@@ -274,7 +398,16 @@ public class AuthController {
                 );
     }
 
-    // Logout from all active sessions
+
+    @Operation(
+            summary = "Logout from all devices",
+            description = "Revokes all active refresh-token sessions associated with the authenticated user."
+    )
+    @SecurityRequirement(name = "bearerAuth")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "User logged out from all devices successfully"),
+            @ApiResponse(responseCode = "401", description = "Authentication required")
+    })
     @PostMapping("/logout-all")
     public ResponseEntity<SuccessResponse<Integer>> logoutAll(
             Authentication authentication
@@ -299,12 +432,23 @@ public class AuthController {
                 );
     }
 
-    // Request password reset email
+
+    // =========================================
+    // PASSWORD RESET
+    // =========================================
+
+    @Operation(
+            summary = "Request password reset",
+            description = "Requests a password reset email. The response intentionally does not reveal whether the supplied email belongs to an account."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Password reset request processed successfully")
+    })
     @PostMapping("/forgot-password")
     public ResponseEntity<?> forgotPassword(
             @RequestBody ForgotPasswordRequest request
     ) {
-        // Business logic
+
         passwordResetService.forgotPassword(request.email());
 
         return ResponseEntity.ok()
@@ -319,7 +463,15 @@ public class AuthController {
                 );
     }
 
-    // Reset user password
+
+    @Operation(
+            summary = "Reset user password",
+            description = "Resets the user's password using a valid password-reset token."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Password reset successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid or expired reset token or invalid password")
+    })
     @PostMapping("/reset-password")
     public ResponseEntity<SuccessResponse<Void>> resetPassword(
             @Valid @RequestBody ResetPasswordRequest request
@@ -342,7 +494,19 @@ public class AuthController {
                 );
     }
 
-    // LOGIN WITH EMAIL OTP: SEND
+
+    // =========================================
+    // EMAIL OTP LOGIN
+    // =========================================
+
+    @Operation(
+            summary = "Send email login OTP",
+            description = "Initiates passwordless authentication by sending an email OTP. The response does not disclose account eligibility."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "OTP request processed successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid request")
+    })
     @PostMapping("/otp/login/email/send")
     public ResponseEntity<SuccessResponse<Void>> sendEmailLoginOtp(
             @Valid @RequestBody EmailOtpLoginRequest request
@@ -361,26 +525,15 @@ public class AuthController {
         );
     }
 
-    // LOGIN WITH PHONE OTP: SEND
-    @PostMapping("/otp/login/phone/send")
-    public ResponseEntity<SuccessResponse<Void>> sendPhoneLoginOtp(
-            @Valid @RequestBody PhoneOtpLoginRequest request
-    ) {
 
-        authService.sendPhoneLoginOtp(request);
-
-        return ResponseEntity.ok(
-                new SuccessResponse<>(
-                        true,
-                        "If an eligible account exists, an OTP has been sent.",
-                        null,
-                        LocalDateTime.now(),
-                        HttpStatus.OK.value()
-                )
-        );
-    }
-
-    // LOGIN WITH EMAIL OTP: VERIFY
+    @Operation(
+            summary = "Verify email login OTP",
+            description = "Verifies the email login OTP and authenticates the user. Sets the refresh-token cookie."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "User logged in successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid or expired OTP")
+    })
     @PostMapping("/otp/login/email/verify")
     public ResponseEntity<SuccessResponse<AuthResponse>> verifyEmailLoginOtp(
             @Valid @RequestBody VerifyEmailOtpLoginRequest request
@@ -406,7 +559,46 @@ public class AuthController {
                 );
     }
 
-    // LOGIN WITH PHONE OTP: VERIFY
+
+    // =========================================
+    // PHONE OTP LOGIN
+    // =========================================
+
+    @Operation(
+            summary = "Send phone login OTP",
+            description = "Initiates passwordless authentication by sending a phone OTP. The response does not disclose account eligibility."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "OTP request processed successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid request")
+    })
+    @PostMapping("/otp/login/phone/send")
+    public ResponseEntity<SuccessResponse<Void>> sendPhoneLoginOtp(
+            @Valid @RequestBody PhoneOtpLoginRequest request
+    ) {
+
+        authService.sendPhoneLoginOtp(request);
+
+        return ResponseEntity.ok(
+                new SuccessResponse<>(
+                        true,
+                        "If an eligible account exists, an OTP has been sent.",
+                        null,
+                        LocalDateTime.now(),
+                        HttpStatus.OK.value()
+                )
+        );
+    }
+
+
+    @Operation(
+            summary = "Verify phone login OTP",
+            description = "Verifies the phone login OTP and authenticates the user. Sets the refresh-token cookie."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "User logged in successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid or expired OTP")
+    })
     @PostMapping("/otp/login/phone/verify")
     public ResponseEntity<SuccessResponse<AuthResponse>> verifyPhoneLoginOtp(
             @Valid @RequestBody VerifyPhoneOtpLoginRequest request
@@ -432,14 +624,27 @@ public class AuthController {
                 );
     }
 
-    // CHANGED: leading slash
+
+    // =========================================
+    // USER PROFILE
+    // =========================================
+
+    @Operation(
+            summary = "Get current user profile",
+            description = "Returns the profile details of the currently authenticated user."
+    )
+    @SecurityRequirement(name = "bearerAuth")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "User profile fetched successfully"),
+            @ApiResponse(responseCode = "401", description = "Authentication required")
+    })
     @GetMapping("/profile")
     public ResponseEntity<SuccessResponse<UserResponse>> getProfile() {
 
         UserResponse resData = authService.getCurrentUser();
 
         return ResponseEntity.status(HttpStatus.OK).body(
-                new SuccessResponse<UserResponse>(
+                new SuccessResponse<>(
                         true,
                         "Logged in user detail fetched successfully",
                         resData,

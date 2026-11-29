@@ -1,3 +1,4 @@
+
 package com.nikkssy.library_management.aspects;
 
 import lombok.extern.slf4j.Slf4j;
@@ -14,15 +15,8 @@ import java.util.concurrent.TimeUnit;
 @Aspect
 @Component
 public class LoggingAspect {
-    // execution(* returnType packagePath..className.methodName(methodArguments))
-//           *       com.nikkssy.library_management.service..*       *       (..)
-//           |                    |                                  |        |
-//           |                    |                                  |        └── Any number/type of arguments
-//           |                    |                                  └────────── Any method name
-//           |                    └───────────────────────────────────────────── Any class in service package/subpackages
-//           └────────────────────────────────────────────────────────────────── Any return type
 
-    @Around("execution(* com.nikkssy.library_management.service..*.*(..))")
+    @Around("execution(* com.nikkssy.library_management.services..*.*(..))")
     public Object logExecutionTime(ProceedingJoinPoint joinPoint)
             throws Throwable {
 
@@ -43,7 +37,7 @@ public class LoggingAspect {
                     TimeUnit.NANOSECONDS.toMillis(duration);
 
             log.info(
-                    "Service: {} | Method: {} | Execution Time: {} ms",
+                    "Service execution | class={} | method={} | duration={} ms",
                     className,
                     methodName,
                     executionTimeMs

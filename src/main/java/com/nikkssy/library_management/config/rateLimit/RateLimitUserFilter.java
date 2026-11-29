@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -33,6 +34,7 @@ public class RateLimitUserFilter extends OncePerRequestFilter {
     private final RateLimitEnforcer rateLimitEnforcer;
     private final ObjectMapper objectMapper;
 
+
     @Override
     protected void doFilterInternal(
             HttpServletRequest request,
@@ -40,42 +42,51 @@ public class RateLimitUserFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
 
-        List<String> userPolicies = policyResolver.resolve(request)
-                .stream()
-                .filter(policy -> policy.endsWith("-user"))
-                .toList();
-
-        if (userPolicies.isEmpty()) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-
-        Authentication authentication =
-                SecurityContextHolder.getContext().getAuthentication();
-
-        if (authentication == null
-                || !authentication.isAuthenticated()
-                || authentication instanceof AnonymousAuthenticationToken) {
-
-            filterChain.doFilter(request, response);
-            return;
-        }
-
-        String userId = resolveUserId(authentication);
-
-        if (userId == null || userId.isBlank()) {
-
-            log.error(
-                    "Unable to resolve internal user ID | method={} | path={}",
-                    request.getMethod(),
-                    request.getRequestURI()
-            );
-
-            response.sendError(HttpStatus.UNAUTHORIZED.value());
-            return;
-        }
-
         try {
+            Authentication authentication =
+                    SecurityContextHolder.getContext().getAuthentication();
+
+            boolean authenticated = authentication != null
+                    && authentication.isAuthenticated()
+                    && !(authentication instanceof AnonymousAuthenticationToken);
+
+            String userId = authenticated
+                    ? resolveUserId(authentication)
+                    : null;
+
+            // Populate MDC for every authenticated request.
+            if (userId != null && !userId.isBlank()) {
+                MDC.put("userId", userId);
+            }
+
+            List<String> userPolicies = policyResolver.resolve(request)
+                    .stream()
+                    .filter(policy -> policy.endsWith("-user"))
+                    .toList();
+
+            // No user-based rate limiting required.
+            // MDC is still available to downstream application logs.
+            if (userPolicies.isEmpty()) {
+                filterChain.doFilter(request, response);
+                return;
+            }
+
+            if (!authenticated) {
+                filterChain.doFilter(request, response);
+                return;
+            }
+
+            if (userId == null || userId.isBlank()) {
+
+                log.error(
+                        "Unable to resolve internal user ID | method={} | path={}",
+                        request.getMethod(),
+                        request.getRequestURI()
+                );
+
+                response.sendError(HttpStatus.UNAUTHORIZED.value());
+                return;
+            }
 
             for (String policyName : userPolicies) {
 
@@ -94,8 +105,13 @@ public class RateLimitUserFilter extends OncePerRequestFilter {
                     response,
                     exception
             );
+
+        } finally {
+            // Remove only this filter's MDC value.
+            MDC.remove("userId");
         }
     }
+
 
     private String resolveUserId(Authentication authentication) {
 

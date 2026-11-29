@@ -28,8 +28,10 @@ import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
@@ -322,7 +324,7 @@ public class AuthService implements AuthServiceImpl {
     @Override
     @Transactional
     public AuthResult login(LoginRequest loginRequest) {
-
+try {
         Authentication authentication =
                 authenticationManager.authenticate(
                         new UsernamePasswordAuthenticationToken(
@@ -357,6 +359,9 @@ public class AuthService implements AuthServiceImpl {
                 refreshToken,
                 user
         );
+}catch (AuthenticationException exception) {
+        throw new BadCredentialsException("Invalid username or password");
+    }
     }
 
     // RESUME INCOMPLETE REGISTRATION
