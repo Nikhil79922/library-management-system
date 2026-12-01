@@ -1,6 +1,5 @@
 package com.nikkssy.library_management.services.helper.security.jwt;
 
-import com.nikkssy.library_management.services.impl.auth.TokenHelperServiceImpl;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
@@ -10,7 +9,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
 @Service
-public class TokenHelperService implements TokenHelperServiceImpl {
+public class TokenHelperService implements com.nikkssy.library_management.services.impl.auth.TokenHelperService {
 
     private final SecureRandom secureRandom = new SecureRandom();
 

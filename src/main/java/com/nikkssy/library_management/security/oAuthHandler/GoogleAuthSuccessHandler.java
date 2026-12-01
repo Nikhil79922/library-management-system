@@ -7,7 +7,7 @@ import com.nikkssy.library_management.repository.UserAuthProviderRepository;
 import com.nikkssy.library_management.services.helper.cookies.AuthCookieManagement;
 import com.nikkssy.library_management.services.helper.security.jwt.JwtService;
 
-import com.nikkssy.library_management.services.impl.auth.RefreshTokenServiceImpl;
+import com.nikkssy.library_management.services.impl.auth.RefreshTokenService;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -29,7 +29,7 @@ import java.io.IOException;
 public class GoogleAuthSuccessHandler implements AuthenticationSuccessHandler {
 
     private final JwtService jwtService;
-    private final RefreshTokenServiceImpl refreshTokenService;
+    private final RefreshTokenService refreshTokenService;
     private final AuthCookieManagement authCookieManagement;
     private final UserAuthProviderRepository userAuthProviderRepository;
 

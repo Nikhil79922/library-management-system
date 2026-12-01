@@ -1,6 +1,6 @@
 package com.nikkssy.library_management.services.helper.email;
 
-import com.nikkssy.library_management.services.impl.email.EmailServiceImpl;
+import com.nikkssy.library_management.services.impl.email.EmailService;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -16,7 +16,7 @@ import java.util.Map;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class SmtpEmailService implements EmailServiceImpl {
+public class SmtpEmailServicempl implements EmailService {
 
     private final JavaMailSender mailSender;
     private final EmailTemplateService templateService;

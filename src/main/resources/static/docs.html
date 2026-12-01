@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Library Management API</title>
+</head>
+<body>
+<div id="app"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.35.6"></script>
+<script>
+    // Pick a module with ?module=auth | books | genres. Default: all endpoints.
+    const module = new URLSearchParams(location.search).get('module');
+    const specUrl = module ? `/v3/api-docs/${module}` : '/v3/api-docs';
+
+    Scalar.createApiReference('#app', {
+        url: specUrl,
+        layout: 'modern',
+        darkMode: true,
+        hideDownloadButton: false,
+        persistAuth: true,
+        defaultHttpClient: { targetKey: 'js', clientKey: 'fetch' },
+        authentication: { preferredSecurityScheme: 'bearerAuth' },
+        metaData: { title: 'Library Management API' },
+        customCss: `
+        :root { --scalar-font: Inter, system-ui, sans-serif; }
+        .dark-mode {
+          --scalar-background-1: #0f1419;
+          --scalar-background-2: #171d25;
+          --scalar-border-color: #2a3441;
+        }
+      `
+    });
+</script>
+</body>
+</html>

@@ -19,9 +19,9 @@ import com.nikkssy.library_management.repository.UserAuthProviderRepository;
 import com.nikkssy.library_management.repository.UserRepository;
 import com.nikkssy.library_management.services.helper.otp.OtpService;
 import com.nikkssy.library_management.services.helper.security.jwt.JwtService;
-import com.nikkssy.library_management.services.impl.auth.AuthServiceImpl;
-import com.nikkssy.library_management.services.impl.auth.RefreshTokenServiceImpl;
-import com.nikkssy.library_management.services.impl.email.EmailServiceImpl;
+import com.nikkssy.library_management.services.impl.auth.AuthService;
+import com.nikkssy.library_management.services.impl.auth.RefreshTokenService;
+import com.nikkssy.library_management.services.impl.email.EmailService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,23 +37,22 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.lang.IllegalStateException;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class AuthService implements AuthServiceImpl {
+public class AuthServiceImpl implements AuthService {
 
     private final UserRepository userRepository;
     private final UserMapper userMapper;
     private final AuthResultMapper authResultMapper;
     private final UserAuthProviderRepository userAuthProviderRepository;
-    private final RefreshTokenServiceImpl refreshTokenService;
+    private final RefreshTokenService refreshTokenService;
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
-    private final EmailServiceImpl emailService;
+    private final EmailService emailService;
     private final OtpService otpService;
 
     @Value("${app.frontend.base-url}")

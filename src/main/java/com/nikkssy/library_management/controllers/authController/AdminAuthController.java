@@ -8,7 +8,7 @@ import com.nikkssy.library_management.dto.auth.response.AuthResponse;
 import com.nikkssy.library_management.dto.commonRes.SuccessResponse;
 import com.nikkssy.library_management.services.helper.cookies.AuthCookieManagement;
 
-import com.nikkssy.library_management.services.impl.auth.AuthServiceImpl;
+import com.nikkssy.library_management.services.impl.auth.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -36,7 +36,7 @@ import java.time.LocalDateTime;
 )
 public class AdminAuthController {
 
-    private final AuthServiceImpl authService;
+    private final AuthService authService;
     private final AuthCookieManagement cookieManagement;
 
     @Operation(

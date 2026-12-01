@@ -1,6 +1,6 @@
 package com.nikkssy.library_management.services.impl.email;
 
-public interface EmailServiceImpl {
+public interface EmailService {
     void sendPasswordResetEmail(String recipient, String resetLink);
 
     void sendWelcomeEmail(String recipient, String name, String loginLink);

@@ -8,9 +8,9 @@ import com.nikkssy.library_management.mapper.UserMapper;
 import com.nikkssy.library_management.mapper.auth.PasswordResetMapper;
 import com.nikkssy.library_management.repository.UserAuthProviderRepository;
 import com.nikkssy.library_management.repository.UserRepository;
-import com.nikkssy.library_management.services.impl.auth.PasswordResetServiceImpl;
-import com.nikkssy.library_management.services.impl.auth.PasswordResetTokenServiceImpl;
-import com.nikkssy.library_management.services.impl.email.EmailServiceImpl;
+import com.nikkssy.library_management.services.impl.auth.PasswordResetTokenService;
+import com.nikkssy.library_management.services.impl.email.EmailService;
+import com.nikkssy.library_management.services.impl.auth.PasswordResetService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,14 +27,14 @@ import java.time.Instant;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class PasswordResetService implements PasswordResetServiceImpl {
+public class PasswordResetServiceImpl implements PasswordResetService {
 
     private final UserRepository userRepository;
     private final PasswordResetMapper passwordResetMapper;
-    private final PasswordResetTokenServiceImpl passwordResetTokenService;
-    private final EmailServiceImpl emailService;
+    private final PasswordResetTokenService passwordResetTokenService;
+    private final EmailService emailService;
     private final PasswordEncoder passwordEncoder;
-    private final RefreshTokenService refreshTokenService;
+    private final RefreshTokenServiceImpl refreshTokenService;
     private final UserMapper userMapper;
     private final UserAuthProviderRepository userAuthProviderRepository;
 

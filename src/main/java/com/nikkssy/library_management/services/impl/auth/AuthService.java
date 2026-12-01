@@ -5,7 +5,7 @@ import com.nikkssy.library_management.dto.auth.request.*;
 import com.nikkssy.library_management.dto.auth.response.AuthResult;
 import com.nikkssy.library_management.dto.auth.response.RegistrationResponse;
 
-public interface AuthServiceImpl {
+public interface AuthService {
     RegistrationResponse register(RegisterRequest registerRequest);
 
     void resendRegistrationOtp(String email);

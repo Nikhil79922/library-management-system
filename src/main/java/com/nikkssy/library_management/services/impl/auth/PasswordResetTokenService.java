@@ -2,7 +2,7 @@ package com.nikkssy.library_management.services.impl.auth;
 
 import com.nikkssy.library_management.entity.Users;
 
-public interface PasswordResetTokenServiceImpl {
+public interface PasswordResetTokenService {
 
     String generateResetToken(Users user);
 

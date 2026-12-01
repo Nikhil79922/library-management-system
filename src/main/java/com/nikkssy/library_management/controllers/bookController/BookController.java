@@ -5,7 +5,7 @@ import com.nikkssy.library_management.dto.book.BookResponse;
 import com.nikkssy.library_management.dto.book.BookSearchSpecification;
 import com.nikkssy.library_management.dto.commonRes.PageResponse;
 import com.nikkssy.library_management.dto.commonRes.SuccessResponse;
-import com.nikkssy.library_management.services.impl.BookServicesImpl;
+import com.nikkssy.library_management.services.impl.BookServices;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -37,7 +37,7 @@ import java.time.LocalDateTime;
 )
 public class BookController {
 
-    private final BookServicesImpl bookService;
+    private final BookServices bookService;
 
 
     // =========================================

@@ -4,7 +4,7 @@ import com.nikkssy.library_management.dto.auth.response.RefreshTokenResponse;
 import com.nikkssy.library_management.entity.RefreshToken;
 import com.nikkssy.library_management.entity.Users;
 
-public interface RefreshTokenServiceImpl {
+public interface RefreshTokenService {
 
     RefreshTokenResponse createRefreshToken(Users user);
 

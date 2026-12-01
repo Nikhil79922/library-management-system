@@ -8,7 +8,7 @@ import com.nikkssy.library_management.dto.commonRes.PageResponse;
 import org.springframework.data.domain.Pageable;
 import java.util.List;
 
-public interface BookServicesImpl {
+public interface BookServices {
 
     BookResponse createBook(CreateBookRequest request);
 

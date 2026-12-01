@@ -4,7 +4,7 @@ package com.nikkssy.library_management.controllers.genreController;
 import com.nikkssy.library_management.dto.commonRes.PageResponse;
 import com.nikkssy.library_management.dto.commonRes.SuccessResponse;
 import com.nikkssy.library_management.dto.genre.GenreResponse;
-import com.nikkssy.library_management.services.impl.GenreServicesImpl;
+import com.nikkssy.library_management.services.impl.GenreServices;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -35,7 +35,7 @@ import java.time.LocalDateTime;
 @SecurityRequirement(name = "bearerAuth")
 public class GenreController {
 
-    private final GenreServicesImpl genreService;
+    private final GenreServices genreService;
 
 
     // =========================================

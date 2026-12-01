@@ -7,20 +7,20 @@ import com.nikkssy.library_management.entity.RefreshToken;
 import com.nikkssy.library_management.entity.Users;
 import com.nikkssy.library_management.mapper.auth.RefreshTokenMapper;
 import com.nikkssy.library_management.repository.RefreshTokenRepository;
-import com.nikkssy.library_management.services.impl.auth.RefreshTokenServiceImpl;
-import com.nikkssy.library_management.services.impl.auth.TokenHelperServiceImpl;
+import com.nikkssy.library_management.services.impl.auth.TokenHelperService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
+import com.nikkssy.library_management.services.impl.auth.RefreshTokenService;
 
 @Service
 @RequiredArgsConstructor
-public class RefreshTokenService implements RefreshTokenServiceImpl{
+public class RefreshTokenServiceImpl implements RefreshTokenService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final RefreshTokenMapper refreshTokenMapper;
-    private final TokenHelperServiceImpl tokenHelperService;
+    private final TokenHelperService tokenHelperService;
 
     @Value("${jwt.refresh-token.expiry}")
     private long refreshTokenExpiry;

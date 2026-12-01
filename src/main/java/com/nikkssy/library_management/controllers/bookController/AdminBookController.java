@@ -5,7 +5,7 @@ import com.nikkssy.library_management.dto.book.BookResponse;
 import com.nikkssy.library_management.dto.book.CreateBookRequest;
 import com.nikkssy.library_management.dto.book.UpdateBookRequest;
 import com.nikkssy.library_management.dto.commonRes.SuccessResponse;
-import com.nikkssy.library_management.services.impl.BookServicesImpl;
+import com.nikkssy.library_management.services.impl.BookServices;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -38,7 +38,7 @@ import java.util.List;
 @SecurityRequirement(name = "bearerAuth")
 public class AdminBookController {
 
-    private final BookServicesImpl bookService;
+    private final BookServices bookService;
 
 
     // =========================================

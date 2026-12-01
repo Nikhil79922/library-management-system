@@ -3,7 +3,7 @@ package com.nikkssy.library_management.services.helper.otp;
 
 import com.nikkssy.library_management.entity.Users;
 import com.nikkssy.library_management.entity.enums.OtpPurpose;
-import com.nikkssy.library_management.services.impl.email.EmailServiceImpl;
+import com.nikkssy.library_management.services.impl.email.EmailService;
 import com.nikkssy.library_management.exception.IllegalArgumentException;
 import lombok.RequiredArgsConstructor;
 
@@ -31,7 +31,7 @@ public class OtpService {
 
     private final OtpGenerator otpGenerator;
     private final OtpStore otpStore;
-    private final EmailServiceImpl emailService;
+    private final EmailService emailService;
 
     @Value("${app.security.otp-hmac-secret}")
     private String otpHmacSecret;

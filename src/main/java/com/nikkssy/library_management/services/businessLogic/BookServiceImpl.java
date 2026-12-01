@@ -10,7 +10,7 @@ import com.nikkssy.library_management.exception.NotFoundException;
 import com.nikkssy.library_management.exception.ValidationException;
 import com.nikkssy.library_management.mapper.BookMapper;
 import com.nikkssy.library_management.repository.BookRepository;
-import com.nikkssy.library_management.services.impl.BookServicesImpl;
+import com.nikkssy.library_management.services.impl.BookServices;
 import com.nikkssy.library_management.specification.BookSpecification;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -23,7 +23,7 @@ import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
-public class BookService implements BookServicesImpl {
+public class BookServiceImpl implements BookServices {
 
     private final BookRepository bookRepository;
 

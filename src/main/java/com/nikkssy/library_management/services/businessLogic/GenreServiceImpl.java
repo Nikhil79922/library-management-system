@@ -7,7 +7,7 @@ import com.nikkssy.library_management.entity.Genre;
 import com.nikkssy.library_management.exception.NotFoundException;
 import com.nikkssy.library_management.mapper.GenreMapper;
 import com.nikkssy.library_management.repository.GenreRepository;
-import com.nikkssy.library_management.services.impl.GenreServicesImpl;
+import com.nikkssy.library_management.services.impl.GenreServices;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class GenreService implements GenreServicesImpl {
+public class GenreServiceImpl implements GenreServices {
 
     private final GenreRepository genreRepository;
     private final GenreMapper genreMapper;

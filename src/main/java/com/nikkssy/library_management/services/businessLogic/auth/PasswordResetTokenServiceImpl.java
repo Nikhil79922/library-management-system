@@ -2,7 +2,6 @@ package com.nikkssy.library_management.services.businessLogic.auth;
 
 import com.nikkssy.library_management.entity.Users;
 import com.nikkssy.library_management.repository.UserRepository;
-import com.nikkssy.library_management.services.impl.auth.PasswordResetTokenServiceImpl;
 import com.nikkssy.library_management.exception.IllegalArgumentException;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,7 +13,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Service
-public class PasswordResetTokenService implements PasswordResetTokenServiceImpl {
+public class PasswordResetTokenServiceImpl implements com.nikkssy.library_management.services.impl.auth.PasswordResetTokenService {
     private final JwtEncoder jwtEncoder;
     private final JwtDecoder jwtDecoder;
     private final UserRepository userRepository;
@@ -24,7 +23,7 @@ public class PasswordResetTokenService implements PasswordResetTokenServiceImpl 
     @Value("${app.security.password-reset.expiration}")
     private long expiration;
 
-    public PasswordResetTokenService(
+    public PasswordResetTokenServiceImpl(
             @Qualifier("passwordResetJwtEncoder")
             JwtEncoder jwtEncoder,
             @Qualifier("passwordResetJwtDecoder")

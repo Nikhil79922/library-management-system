@@ -3,13 +3,9 @@ package com.nikkssy.library_management.services.impl;
 import com.nikkssy.library_management.dto.commonRes.PageResponse;
 import com.nikkssy.library_management.dto.genre.GenreRequest;
 import com.nikkssy.library_management.dto.genre.GenreResponse;
-import com.nikkssy.library_management.entity.Genre;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
-import java.util.List;
-
-public interface GenreServicesImpl {
+public interface GenreServices {
 
     GenreResponse createGenre(GenreRequest genre);
 

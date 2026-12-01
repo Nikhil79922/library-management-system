@@ -128,7 +128,10 @@ public class SecurityConfig {
                                 "/api/admin/auth/login",
                                 "/api/auth/registration/resume",
                                 "/api/admin/auth/refresh-token",
-                                "/api/admin/auth/logout"
+                                "/api/admin/auth/logout",
+
+                                //Subscription Plans
+                                "/api/subscription-plans"
                         ).permitAll()
 
                         // Swagger documentation
@@ -237,7 +240,7 @@ public class SecurityConfig {
                         // an authenticated Google session.
                         .requestMatchers(
                                 "/api/auth/phone/register",
-                                "/api/auth/phone/verify"
+                                          "/api/auth/phone/verify"
                         ).authenticated()
 
                         // OAuth2 authorization and callback endpoints.
