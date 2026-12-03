@@ -3,9 +3,11 @@ package com.nikkssy.library_management.repository;
 import com.nikkssy.library_management.dto.Users.UserListResponse;
 import com.nikkssy.library_management.entity.Users;
 import com.nikkssy.library_management.entity.enums.Role;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -58,6 +60,14 @@ public interface UserRepository extends JpaRepository<Users, Long> {
     Optional<Users> findByEmail(String email);
 
     Optional<Users> findByUsername(String username);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT u
+        FROM Users u
+        WHERE u.username = :username
+        """)
+    Optional<Users> findByUsernameForUpdate(String username);
 }
 
 

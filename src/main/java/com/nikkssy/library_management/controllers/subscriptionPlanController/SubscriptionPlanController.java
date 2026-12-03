@@ -62,6 +62,5 @@ public class SubscriptionPlanController {
                         HttpStatus.OK.value()
                 )
         );
-
     }
 }

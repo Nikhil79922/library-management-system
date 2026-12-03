@@ -1,4 +1,3 @@
-
 package com.nikkssy.library_management.config;
 
 import io.swagger.v3.oas.annotations.OpenAPIDefinition;
@@ -7,28 +6,31 @@ import io.swagger.v3.oas.annotations.info.Contact;
 import io.swagger.v3.oas.annotations.info.Info;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import io.swagger.v3.oas.annotations.servers.Server;
+import io.swagger.v3.oas.models.tags.Tag;
 
-import org.springdoc.core.models.GroupedOpenApi;
+import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Single OpenAPI document. Endpoints are grouped into sidebar modules by URL prefix,
+ * so controllers need no @Tag annotations. Add a row to MODULES to add a module.
+ */
 @Configuration
 @OpenAPIDefinition(
         info = @Info(
                 title = "Library Management API",
                 version = "1.0",
-                description = "REST APIs for the Library Management System.",
-                contact = @Contact(
-                        name = "Library Team",
-                        email = "support@example.com"
-                )
+                description = "REST APIs for the Library Management System. "
+                        + "Authorize with a JWT access token to call protected endpoints.",
+                contact = @Contact(name = "Library Team", email = "support@example.com")
         ),
-        servers = {
-                @Server(
-                        url = "http://localhost:8081",
-                        description = "Local Development"
-                )
-        }
+        servers = @Server(url = "http://localhost:8081", description = "Local Development")
 )
 @SecurityScheme(
         name = "bearerAuth",
@@ -39,115 +41,51 @@ import org.springframework.context.annotation.Configuration;
 )
 public class OpenApiConfig {
 
-        private static final String BASE =
-                "com.nikkssy.library_management.controllers.";
+        private record Module(String group, String tag, String description, String prefix) {}
 
-        /*
-         * AUTHENTICATION
-         */
+        // Order here = order in the sidebar. Two sections, one level of modules each.
+        private static final String MEMBER = "Member API";
+        private static final String ADMIN = "Admin API";
 
-        @Bean
-        public GroupedOpenApi userAuthApi() {
-                return GroupedOpenApi.builder()
-                        .group("user-auth")
-                        .displayName("User Authentication")
-                        .packagesToScan(BASE + "authController")
-                        .pathsToMatch("/api/auth/**")
-                        .build();
-        }
+        private static final List<Module> MODULES = List.of(
+                new Module(MEMBER, "Authentication", "Sign up, log in and refresh tokens.", "/api/auth"),
+                new Module(MEMBER, "Books", "Browse and search the catalogue.", "/api/books"),
+                new Module(MEMBER, "Genres", "List available genres.", "/api/genres"),
+                new Module(MEMBER, "Plans", "View subscription plans.", "/api/subscription-plans"),
+                new Module(MEMBER, "My Subscription", "Manage your own subscription.", "/api/subscriptions"),
 
-        @Bean
-        public GroupedOpenApi adminAuthApi() {
-                return GroupedOpenApi.builder()
-                        .group("admin-auth")
-                        .displayName("Admin Authentication")
-                        .packagesToScan(BASE + "authController")
-                        .pathsToMatch("/api/admin/auth/**")
-                        .build();
-        }
-
-        /*
-         * BOOK MANAGEMENT
-         */
+                new Module(ADMIN, "Admin Login", "Administrator authentication.", "/api/admin/auth"),
+                new Module(ADMIN, "Manage Books", "Create, update and remove books.", "/api/admin/books"),
+                new Module(ADMIN, "Manage Genres", "Maintain genres.", "/api/admin/genres"),
+                new Module(ADMIN, "Manage Plans", "Maintain subscription plans.", "/api/admin/subscription-plans"),
+                new Module(ADMIN, "Manage Subscriptions", "Administer user subscriptions.", "/api/admin/subscriptions"),
+                new Module(ADMIN, "Manage Users", "Administer user accounts.", "/api/admin/users")
+        );
 
         @Bean
-        public GroupedOpenApi publicBooksApi() {
-                return GroupedOpenApi.builder()
-                        .group("public-books")
-                        .displayName("Public - Books")
-                        .packagesToScan(BASE + "bookController")
-                        .pathsToMatch("/api/books/**")
-                        .build();
-        }
+        public OpenApiCustomizer moduleCustomizer() {
+                return openApi -> {
+                        if (openApi.getPaths() != null) {
+                                openApi.getPaths().forEach((path, item) ->
+                                        item.readOperations().forEach(op ->
+                                                MODULES.stream()
+                                                        .filter(m -> path.equals(m.prefix()) || path.startsWith(m.prefix() + "/"))
+                                                        .findFirst()
+                                                        .ifPresent(m -> op.setTags(List.of(m.tag())))));
+                        }
 
-        @Bean
-        public GroupedOpenApi adminBooksApi() {
-                return GroupedOpenApi.builder()
-                        .group("admin-books")
-                        .displayName("Admin - Books")
-                        .packagesToScan(BASE + "bookController")
-                        .pathsToMatch("/api/admin/books/**")
-                        .build();
-        }
+                        List<Tag> tags = new ArrayList<>();
+                        Map<String, List<String>> groups = new LinkedHashMap<>();
+                        for (Module m : MODULES) {
+                                tags.add(new Tag().name(m.tag()).description(m.description()));
+                                groups.computeIfAbsent(m.group(), g -> new ArrayList<>()).add(m.tag());
+                        }
+                        openApi.setTags(tags);
 
-        /*
-         * GENRE MANAGEMENT
-         */
-
-        @Bean
-        public GroupedOpenApi publicGenresApi() {
-                return GroupedOpenApi.builder()
-                        .group("public-genres")
-                        .displayName("Public - Genres")
-                        .packagesToScan(BASE + "genreController")
-                        .pathsToMatch("/api/genres/**")
-                        .build();
-        }
-
-        @Bean
-        public GroupedOpenApi adminGenresApi() {
-                return GroupedOpenApi.builder()
-                        .group("admin-genres")
-                        .displayName("Admin - Genres")
-                        .packagesToScan(BASE + "genreController")
-                        .pathsToMatch("/api/admin/genres/**")
-                        .build();
-        }
-
-        /*
-         * SUBSCRIPTION PLAN MANAGEMENT
-         */
-
-        @Bean
-        public GroupedOpenApi publicSubscriptionPlansApi() {
-                return GroupedOpenApi.builder()
-                        .group("public-subscription-plans")
-                        .displayName("Public - Subscription Plans")
-                        .packagesToScan(BASE + "subscriptionPlanController")
-                        .pathsToMatch("/api/subscription-plans/**")
-                        .build();
-        }
-
-        @Bean
-        public GroupedOpenApi adminSubscriptionPlansApi() {
-                return GroupedOpenApi.builder()
-                        .group("admin-subscription-plans")
-                        .displayName("Admin - Subscription Plans")
-                        .packagesToScan(BASE + "subscriptionPlanController")
-                        .pathsToMatch("/api/admin/subscription-plans/**")
-                        .build();
-        }
-
-        /*
-         * USER MANAGEMENT
-         */
-
-        @Bean
-        public GroupedOpenApi usersApi() {
-                return GroupedOpenApi.builder()
-                        .group("admin-users")
-                        .displayName("Admin - User Management")
-                        .pathsToMatch("/api/admin/users/**")
-                        .build();
+                        // Scalar renders x-tagGroups as top-level sections in the left sidebar.
+                        List<Map<String, Object>> tagGroups = new ArrayList<>();
+                        groups.forEach((name, groupTags) -> tagGroups.add(Map.of("name", name, "tags", groupTags)));
+                        openApi.addExtension("x-tagGroups", tagGroups);
+                };
         }
 }

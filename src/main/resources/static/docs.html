@@ -1,37 +1,328 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Library Management API</title>
+    <link rel="stylesheet" href="/swagger-ui/swagger-ui.css">
+    <style>
+        :root[data-theme="dark"] {
+            --bg:#0c1126; --panel:#121a35; --panel2:#18213f; --border:#26304f;
+            --text:#e5e9f7; --muted:#97a3c2; --accent:#818cf8; --accent-soft:rgba(129,140,248,.16);
+            --shadow:0 1px 2px rgba(0,0,0,.3);
+        }
+        :root[data-theme="light"] {
+            --bg:#f3f5fb; --panel:#ffffff; --panel2:#f5f7fc; --border:#e1e6f0;
+            --text:#0f172a; --muted:#5b6785; --accent:#4f46e5; --accent-soft:rgba(79,70,229,.10);
+            --shadow:0 1px 2px rgba(15,23,42,.06);
+        }
+        :root {
+            --code:#0a0f20; --get:#10b981; --post:#3b82f6; --put:#f59e0b; --patch:#8b5cf6; --delete:#ef4444;
+            --header-h:92px;
+        }
+        * { box-sizing:border-box; }
+        html { scroll-behavior:smooth; }
+        body { margin:0; background:var(--bg); color:var(--text); font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif; -webkit-font-smoothing:antialiased; }
+
+        /* ---------- Header ---------- */
+        .topbar { position:sticky; top:0; z-index:50; height:var(--header-h); display:flex; align-items:center; gap:18px; padding:0 32px;
+            background:linear-gradient(100deg,#3730a3 0%,#4f46e5 55%,#7c3aed 100%); color:#fff; }
+        .logo { width:52px; height:52px; border-radius:14px; background:rgba(255,255,255,.18); border:1px solid rgba(255,255,255,.3);
+            display:grid; place-items:center; font-weight:800; font-size:18px; letter-spacing:.5px; flex:none; }
+        .brand { min-width:0; flex:1; }
+        .brand-row { display:flex; align-items:center; gap:10px; }
+        .brand h1 { margin:0; font-size:24px; font-weight:700; }
+        .env { font-size:11px; font-weight:700; letter-spacing:1px; padding:3px 10px; border-radius:999px; background:rgba(255,255,255,.2); }
+        .brand p { margin:3px 0 0; font-size:14px; opacity:.88; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .pills { display:flex; gap:10px; align-items:center; flex:none; }
+        .pill { padding:8px 16px; border-radius:999px; background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.3); font-size:14px; font-weight:600; color:#fff; }
+        button.pill { cursor:pointer; font-family:inherit; }
+        button.pill:hover { background:rgba(255,255,255,.26); }
+
+        /* ---------- Layout ---------- */
+        .layout { display:grid; grid-template-columns:300px minmax(0,1fr); gap:28px; max-width:1560px; margin:0 auto; padding:24px 32px 64px; align-items:start; }
+        .sidebar { position:sticky; top:calc(var(--header-h) + 24px); max-height:calc(100vh - var(--header-h) - 48px); overflow:auto;
+            background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:18px 14px; box-shadow:var(--shadow); }
+        .sidebar::-webkit-scrollbar { width:8px; } .sidebar::-webkit-scrollbar-thumb { background:var(--border); border-radius:8px; }
+        .side-label { font-size:11px; font-weight:700; letter-spacing:1.4px; color:var(--muted); margin:2px 10px 12px; }
+        .nav-item { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; border:0; background:transparent; color:var(--text);
+            font:inherit; font-size:14.5px; text-align:left; padding:9px 12px; border-radius:10px; cursor:pointer; }
+        .nav-item:hover { background:var(--panel2); }
+        .nav-item.active { background:var(--accent); color:#fff; font-weight:600; }
+        .nav-item .count { font-size:12px; font-weight:600; padding:2px 9px; border-radius:999px; background:var(--panel2); color:var(--muted); min-width:28px; text-align:center; }
+        .nav-item.active .count { background:rgba(255,255,255,.9); color:#3730a3; }
+        .nav-group { margin-top:16px; }
+        .nav-group > .nav-item { color:var(--accent); font-weight:700; font-size:15px; }
+        .nav-group > .nav-item.active { color:#fff; }
+        .nav-children { margin:2px 0 0 6px; padding-left:8px; border-left:1px solid var(--border); }
+        .nav-children .nav-item { font-size:14px; color:var(--muted); padding:7px 10px; }
+        .nav-children .nav-item:hover { color:var(--text); }
+        .nav-children .nav-item.active { color:#fff; }
+
+        .main { background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:28px 32px 36px; min-height:60vh; box-shadow:var(--shadow); }
+        .crumb { font-size:13px; color:var(--muted); margin-bottom:6px; }
+        .view-title { margin:0 0 4px; font-size:26px; font-weight:700; }
+        .view-sub { margin:0 0 22px; color:var(--muted); font-size:14.5px; }
+
+        /* ---------- Swagger UI overrides ---------- */
+        .swagger-ui, .swagger-ui .info p, .swagger-ui .info li, .swagger-ui .info table, .swagger-ui label,
+        .swagger-ui .opblock-tag, .swagger-ui .opblock-description-wrapper p, .swagger-ui .opblock-external-docs-wrapper p,
+        .swagger-ui .opblock-title_normal p, .swagger-ui table thead tr th, .swagger-ui table thead tr td,
+        .swagger-ui .parameter__name, .swagger-ui .response-col_status, .swagger-ui .model-title, .swagger-ui .model,
+        .swagger-ui .tab li, .swagger-ui .responses-inner h4, .swagger-ui .responses-inner h5, .swagger-ui .opblock-section-header h4,
+        .swagger-ui .opblock-section-header label, .swagger-ui .opblock .opblock-summary-path, .swagger-ui .opblock .opblock-summary-path__deprecated,
+        .swagger-ui .dialog-ux .modal-ux-header h3, .swagger-ui .dialog-ux .modal-ux-content p, .swagger-ui .dialog-ux .modal-ux-content h4,
+        .swagger-ui .auth-container h4, .swagger-ui .auth-container h6, .swagger-ui .scheme-container .schemes>label,
+        .swagger-ui .servers>label, .swagger-ui .response-control-media-type__accept-message { color:var(--text); font-family:inherit; }
+        .swagger-ui .markdown p, .swagger-ui .renderedMarkdown p, .swagger-ui .parameter__type, .swagger-ui .parameter__in,
+        .swagger-ui .prop-type, .swagger-ui .opblock .opblock-summary-description, .swagger-ui .opblock-tag small,
+        .swagger-ui .response-col_description, .swagger-ui table.parameters td .markdown p, .swagger-ui .parameter__extension { color:var(--muted); }
+        .swagger-ui a { color:var(--accent); }
+        .swagger-ui .wrapper { max-width:none; padding:0; }
+        .swagger-ui .information-container { padding:0; }
+        .swagger-ui .info { margin:0 0 22px; }
+        .swagger-ui .info hgroup.main, .swagger-ui .info .base-url, .swagger-ui .info > a, .swagger-ui .info .link { display:none; }
+        .swagger-ui .info h1, .swagger-ui .info h2, .swagger-ui .info h3 { color:var(--accent); font-family:inherit; }
+        .swagger-ui .info code, .swagger-ui .markdown code, .swagger-ui .renderedMarkdown code { background:var(--accent-soft); color:var(--accent); padding:2px 6px; border-radius:6px; font-weight:600; }
+
+        .swagger-ui .scheme-container { background:var(--panel2); box-shadow:none; border:1px solid var(--border); border-radius:12px; padding:14px 18px; margin:0 0 20px; }
+        .swagger-ui .scheme-container .wrapper { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; }
+        .swagger-ui .btn.authorize { color:var(--accent); border:1.5px solid var(--accent); background:transparent; border-radius:10px; padding:8px 18px; font-weight:600; box-shadow:none; }
+        .swagger-ui .btn.authorize svg { fill:var(--accent); }
+        .swagger-ui .filter-container { padding:0; margin:0 0 14px; }
+        .swagger-ui .filter .operation-filter-input { background:var(--panel2); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:10px 14px; margin:0; }
+
+        .swagger-ui .opblock-tag-section { margin-bottom:6px; }
+        .swagger-ui .opblock-tag { font-family:inherit; font-size:18px; font-weight:700; border-bottom:1px solid var(--border); padding:14px 6px; margin:0 0 12px; }
+        .swagger-ui .opblock-tag:hover { background:transparent; }
+        .swagger-ui .opblock-tag small { font-weight:400; font-size:14px; }
+
+        .swagger-ui .opblock { background:var(--panel2); border:1px solid var(--border); border-left-width:4px; border-radius:12px; box-shadow:none; margin:0 0 10px; }
+        .swagger-ui .opblock .opblock-summary { border:0; padding:8px 12px; }
+        .swagger-ui .opblock .opblock-summary-path { font-weight:600; font-size:14.5px; }
+        .swagger-ui .opblock .opblock-summary-method { border-radius:8px; min-width:70px; font-size:12px; font-weight:700; padding:7px 0; text-shadow:none; }
+        .swagger-ui .opblock.opblock-get { border-color:var(--get); } .swagger-ui .opblock.opblock-post { border-color:var(--post); }
+        .swagger-ui .opblock.opblock-put { border-color:var(--put); } .swagger-ui .opblock.opblock-patch { border-color:var(--patch); }
+        .swagger-ui .opblock.opblock-delete { border-color:var(--delete); }
+        .swagger-ui .opblock-get .opblock-summary-method { background:var(--get); } .swagger-ui .opblock-post .opblock-summary-method { background:var(--post); }
+        .swagger-ui .opblock-put .opblock-summary-method { background:var(--put); } .swagger-ui .opblock-patch .opblock-summary-method { background:var(--patch); }
+        .swagger-ui .opblock-delete .opblock-summary-method { background:var(--delete); }
+        .swagger-ui .opblock.opblock-get, .swagger-ui .opblock.opblock-post, .swagger-ui .opblock.opblock-put,
+        .swagger-ui .opblock.opblock-patch, .swagger-ui .opblock.opblock-delete { background:var(--panel2); }
+        .swagger-ui .opblock .opblock-section-header { background:var(--panel); box-shadow:none; border-bottom:1px solid var(--border); }
+        .swagger-ui .opblock-body pre.microlight, .swagger-ui .highlight-code > .microlight, .swagger-ui .microlight { background:var(--code) !important; border-radius:10px; border:1px solid var(--border); }
+        .swagger-ui .opblock-body pre.microlight span, .swagger-ui .highlight-code pre { color:inherit; }
+
+        .swagger-ui table tbody tr td { border-bottom:1px solid var(--border); color:var(--text); }
+        .swagger-ui table thead tr th { border-bottom:1px solid var(--border); }
+        .swagger-ui .parameter__name.required span, .swagger-ui .parameter__name.required::after { color:var(--delete); }
+        .swagger-ui .tab li button.tablinks { color:var(--muted); background:transparent; }
+        .swagger-ui .tab li.active button.tablinks { color:var(--text); }
+        .swagger-ui .model-box, .swagger-ui .model-box-control { background:transparent; }
+        .swagger-ui section.models { display:none; }
+
+        .swagger-ui input[type=text], .swagger-ui input[type=password], .swagger-ui input[type=email], .swagger-ui input[type=file],
+        .swagger-ui input[type=search], .swagger-ui select, .swagger-ui textarea { background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:8px; }
+        .swagger-ui textarea.body-param__text { color:var(--text); }
+        .swagger-ui .btn { border-radius:10px; box-shadow:none; font-family:inherit; font-weight:600; background:transparent; color:var(--text); border-color:var(--border); }
+        .swagger-ui .btn.execute { background:var(--accent); border-color:var(--accent); color:#fff; }
+        .swagger-ui .btn.try-out__btn { color:var(--accent); border-color:var(--accent); }
+        .swagger-ui .btn.cancel { color:var(--delete); border-color:var(--delete); }
+        .swagger-ui .btn.btn-clear { color:var(--muted); }
+        .swagger-ui svg:not(:root) { fill:var(--muted); }
+        .swagger-ui .opblock-summary-control svg, .swagger-ui .expand-operation svg, .swagger-ui .opblock-tag svg { fill:var(--muted); }
+        .swagger-ui .btn.authorize svg, .swagger-ui .authorization__btn svg { fill:var(--accent); }
+
+        .swagger-ui .dialog-ux .modal-ux { background:var(--panel); border:1px solid var(--border); border-radius:14px; box-shadow:0 20px 60px rgba(0,0,0,.45); }
+        .swagger-ui .dialog-ux .modal-ux-header { border-bottom:1px solid var(--border); }
+        .swagger-ui .dialog-ux .modal-ux-header .close-modal svg { fill:var(--muted); }
+        .swagger-ui .loading-container .loading::after { color:var(--muted); }
+
+        @media (max-width:980px) {
+            .layout { grid-template-columns:1fr; padding:16px; }
+            .sidebar { position:static; max-height:none; }
+            .topbar { padding:0 16px; } .pills .pill:not(button) { display:none; } .brand p { display:none; }
+            .main { padding:20px 16px; }
+        }
+    </style>
 </head>
 <body>
-<div id="app"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.35.6"></script>
+<header class="topbar">
+    <div class="logo" id="logo">API</div>
+    <div class="brand">
+        <div class="brand-row"><h1 id="title">API</h1><span class="env" id="env"></span></div>
+        <p id="desc"></p>
+    </div>
+    <div class="pills">
+        <span class="pill" id="pill-apis"></span>
+        <span class="pill" id="pill-groups"></span>
+        <span class="pill" id="pill-version"></span>
+        <button class="pill" id="theme-btn" type="button">Light mode</button>
+    </div>
+</header>
+
+<div class="layout">
+    <aside class="sidebar"><div class="side-label">APIS</div><nav id="nav"></nav></aside>
+    <main class="main">
+        <div class="crumb" id="crumb"></div>
+        <h2 class="view-title" id="view-title"></h2>
+        <p class="view-sub" id="view-sub"></p>
+        <div id="swagger-ui"></div>
+    </main>
+</div>
+
+<script src="/swagger-ui/swagger-ui-bundle.js"></script>
 <script>
-    // Pick a module with ?module=auth | books | genres. Default: all endpoints.
-    const module = new URLSearchParams(location.search).get('module');
-    const specUrl = module ? `/v3/api-docs/${module}` : '/v3/api-docs';
+    (function () {
+        const SPEC_URL = '/v3/api-docs';
+        const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
+        const $ = (id) => document.getElementById(id);
+        const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-    Scalar.createApiReference('#app', {
-        url: specUrl,
-        layout: 'modern',
-        darkMode: true,
-        hideDownloadButton: false,
-        persistAuth: true,
-        defaultHttpClient: { targetKey: 'js', clientKey: 'fetch' },
-        authentication: { preferredSecurityScheme: 'bearerAuth' },
-        metaData: { title: 'Library Management API' },
-        customCss: `
-        :root { --scalar-font: Inter, system-ui, sans-serif; }
-        .dark-mode {
-          --scalar-background-1: #0f1419;
-          --scalar-background-2: #171d25;
-          --scalar-border-color: #2a3441;
+        let spec = null, groups = [], tagInfo = {}, total = 0, current = 'all';
+
+        /* ---------- theme ---------- */
+        function applyTheme(t) {
+            document.documentElement.setAttribute('data-theme', t);
+            $('theme-btn').textContent = t === 'dark' ? 'Light mode' : 'Dark mode';
+            try { localStorage.setItem('docs-theme', t); } catch (e) {}
         }
-      `
-    });
+        let saved = 'dark';
+        try { saved = localStorage.getItem('docs-theme') || 'dark'; } catch (e) {}
+        applyTheme(saved);
+        $('theme-btn').onclick = () => applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+
+        /* ---------- spec analysis ---------- */
+        function analyse() {
+            const counts = {};
+            Object.values(spec.paths || {}).forEach((item) => METHODS.forEach((m) => {
+                const op = item[m]; if (!op) return;
+                total++;
+                (op.tags && op.tags.length ? op.tags : ['default']).forEach((t) => { counts[t] = (counts[t] || 0) + 1; });
+            }));
+            (spec.tags || []).forEach((t) => { tagInfo[t.name] = t.description || ''; });
+
+            const declared = Array.isArray(spec['x-tagGroups']) ? spec['x-tagGroups'] : [];
+            const seen = new Set();
+            groups = declared.map((g) => ({
+                name: g.name,
+                tags: g.tags.filter((t) => counts[t]).map((t) => { seen.add(t); return { name: t, count: counts[t] }; })
+            })).filter((g) => g.tags.length);
+
+            const rest = Object.keys(counts).filter((t) => !seen.has(t)).map((t) => ({ name: t, count: counts[t] }));
+            if (rest.length) groups.push({ name: groups.length ? 'Other' : 'APIs', tags: rest });
+            groups.forEach((g) => { g.count = g.tags.reduce((n, t) => n + t.count, 0); });
+        }
+
+        /* ---------- header ---------- */
+        function buildHeader() {
+            const info = spec.info || {};
+            const title = info.title || 'API Documentation';
+            document.title = title;
+            $('title').textContent = title;
+            $('logo').textContent = title.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+            const h = location.hostname;
+            $('env').textContent = /^(localhost|127\.|0\.0\.0\.0)/.test(h) ? 'LOCAL' : /stage|staging|dev|test/i.test(h) ? 'STAGE' : 'LIVE';
+            const firstLine = (info.description || '').split(/\n/)[0].replace(/[*_`#]/g, '').trim();
+            $('desc').textContent = firstLine;
+            $('pill-apis').textContent = total + ' APIs';
+            $('pill-groups').textContent = groups.reduce((n, g) => n + g.tags.length, 0) + ' modules';
+            $('pill-version').textContent = 'v' + (info.version || '1.0');
+        }
+
+        /* ---------- sidebar ---------- */
+        function item(key, label, count, cls) {
+            return '<button type="button" class="nav-item ' + (cls || '') + '" data-key="' + esc(key) + '"><span>' + esc(label) +
+                '</span><span class="count">' + count + '</span></button>';
+        }
+        function buildNav() {
+            let html = item('all', 'All APIs', total, 'top');
+            groups.forEach((g) => {
+                html += '<div class="nav-group">' + item('group:' + g.name, g.name, g.count) + '<div class="nav-children">';
+                g.tags.forEach((t) => { html += item('tag:' + t.name, t.name, t.count); });
+                html += '</div></div>';
+            });
+            $('nav').innerHTML = html;
+            $('nav').onclick = (e) => {
+                const b = e.target.closest('.nav-item'); if (!b) return;
+                location.hash = encodeURIComponent(b.dataset.key);
+            };
+        }
+
+        /* ---------- selection ---------- */
+        function pick(key) {
+            if (key.startsWith('group:')) {
+                const g = groups.find((x) => 'group:' + x.name === key);
+                if (g) return { tags: new Set(g.tags.map((t) => t.name)), title: g.name, sub: g.count + ' endpoints across ' + g.tags.length + ' modules', crumb: 'APIs' };
+            }
+            if (key.startsWith('tag:')) {
+                const name = key.slice(4);
+                const g = groups.find((x) => x.tags.some((t) => t.name === name));
+                if (g) return { tags: new Set([name]), title: name, sub: tagInfo[name] || '', crumb: 'APIs / ' + g.name };
+            }
+            return null;
+        }
+
+        function filteredSpec(tags) {
+            const copy = JSON.parse(JSON.stringify(spec));
+            if (!tags) return copy;
+            const paths = {};
+            Object.entries(copy.paths || {}).forEach(([p, item]) => {
+                const keep = {};
+                Object.keys(item).forEach((k) => {
+                    if (!METHODS.includes(k)) { keep[k] = item[k]; return; }
+                    const op = item[k];
+                    if ((op.tags && op.tags.length ? op.tags : ['default']).some((t) => tags.has(t))) keep[k] = op;
+                });
+                if (METHODS.some((m) => keep[m])) paths[p] = keep;
+            });
+            copy.paths = paths;
+            return copy;
+        }
+
+        function render(specObj, expansion) {
+            $('swagger-ui').innerHTML = '';
+            window.ui = SwaggerUIBundle({
+                spec: specObj,
+                dom_id: '#swagger-ui',
+                deepLinking: false,
+                persistAuthorization: true,
+                displayRequestDuration: true,
+                docExpansion: expansion,
+                filter: true,
+                tryItOutEnabled: true,
+                operationsSorter: 'method',
+                syntaxHighlight: { theme: 'monokai' },
+                presets: [SwaggerUIBundle.presets.apis],
+                layout: 'BaseLayout'
+            });
+        }
+
+        function select(key) {
+            const view = pick(key);
+            current = view ? key : 'all';
+            document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.key === current));
+            $('crumb').textContent = view ? view.crumb : 'APIs';
+            $('view-title').textContent = view ? view.title : 'All APIs';
+            $('view-sub').textContent = view ? view.sub : total + ' endpoints across ' + groups.reduce((n, g) => n + g.tags.length, 0) + ' modules';
+            render(filteredSpec(view ? view.tags : null), view && view.tags.size === 1 ? 'list' : 'none');
+            window.scrollTo({ top: 0 });
+        }
+
+        function fromHash() {
+            try { return decodeURIComponent(location.hash.slice(1)) || 'all'; } catch (e) { return 'all'; }
+        }
+
+        /* ---------- boot ---------- */
+        fetch(SPEC_URL).then((r) => r.json()).then((json) => {
+            spec = json; analyse(); buildHeader(); buildNav(); select(fromHash());
+            window.addEventListener('hashchange', () => select(fromHash()));
+        }).catch((err) => {
+            $('view-title').textContent = 'Could not load API definition';
+            $('view-sub').textContent = SPEC_URL + ' failed to load: ' + err;
+        });
+    })();
 </script>
 </body>
 </html>

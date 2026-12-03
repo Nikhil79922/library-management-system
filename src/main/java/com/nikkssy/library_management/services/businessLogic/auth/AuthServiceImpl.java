@@ -609,7 +609,7 @@ try {
         );
 
         if (!userDetail.getEnabled()) {
-            throw new UserStatusException("User is already disabled");
+            throw new UserStatusException("Your account is inactive. Please contact support.");
         }
 
         return userMapper.toResponse(userDetail);
