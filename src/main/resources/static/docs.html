@@ -83,6 +83,17 @@
         .swagger-ui .info { margin:0 0 22px; }
         .swagger-ui .info hgroup.main, .swagger-ui .info .base-url, .swagger-ui .info > a, .swagger-ui .info .link { display:none; }
         .swagger-ui .info h1, .swagger-ui .info h2, .swagger-ui .info h3 { color:var(--accent); font-family:inherit; }
+        .swagger-ui .info h2 { font-size:22px; font-weight:700; margin:30px 0 14px; padding-bottom:8px; border-bottom:1px solid var(--border); }
+        .swagger-ui .info h2:first-child { margin-top:0; }
+        .swagger-ui .info p, .swagger-ui .info li { font-size:15px; line-height:1.65; }
+        .swagger-ui .info table { border:1px solid var(--border); border-radius:12px; border-collapse:separate; border-spacing:0; overflow:hidden; background:var(--panel2); }
+        .swagger-ui .info table th, .swagger-ui .info table td { padding:12px 18px; text-align:left; border-bottom:1px solid var(--border); }
+        .swagger-ui .info table tr:last-child td { border-bottom:0; }
+        .swagger-ui .info pre { background:var(--code); color:#e6edf3; border-radius:12px; padding:16px 20px; overflow:auto; }
+        .swagger-ui .info pre code { background:transparent; color:inherit; padding:0; }
+        /* overview vs module view */
+        .main:not(.overview) .swagger-ui .info { display:none; }
+        .main.overview .crumb, .main.overview .view-title, .main.overview .view-sub { display:none; }
         .swagger-ui .info code, .swagger-ui .markdown code, .swagger-ui .renderedMarkdown code { background:var(--accent-soft); color:var(--accent); padding:2px 6px; border-radius:6px; font-weight:600; }
 
         .swagger-ui .scheme-container { background:var(--panel2); box-shadow:none; border:1px solid var(--border); border-radius:12px; padding:14px 18px; margin:0 0 20px; }
@@ -303,6 +314,7 @@
             const view = pick(key);
             current = view ? key : 'all';
             document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.key === current));
+            document.querySelector('.main').classList.toggle('overview', !view);
             $('crumb').textContent = view ? view.crumb : 'APIs';
             $('view-title').textContent = view ? view.title : 'All APIs';
             $('view-sub').textContent = view ? view.sub : total + ' endpoints across ' + groups.reduce((n, g) => n + g.tags.length, 0) + ' modules';

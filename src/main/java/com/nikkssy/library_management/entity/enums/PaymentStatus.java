@@ -5,5 +5,6 @@ public enum PaymentStatus {
     PROCESSING,
     CONFIRMED,
     FAILED,
-    CANCELLED
+    CANCELLED,
+    EXPIRED
 }

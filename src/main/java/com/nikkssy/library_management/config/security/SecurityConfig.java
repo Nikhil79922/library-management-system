@@ -18,6 +18,7 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -76,6 +77,7 @@ public class SecurityConfig {
         return configuration.getAuthenticationManager();
     }
 
+
     @Bean
     @Order(2)
     public SecurityFilterChain securityFilterChain(
@@ -89,7 +91,7 @@ public class SecurityConfig {
 
         return http
 
-                // JWT API: stateless authentication.
+                // JWT API: stateless authentication
                 .csrf(csrf -> csrf.disable())
 
                 .authenticationProvider(authenticationProvider)
@@ -101,6 +103,10 @@ public class SecurityConfig {
                 )
 
                 .authorizeHttpRequests(authorize -> authorize
+
+                        // ==================================
+                        // PUBLIC AUTHENTICATION ENDPOINTS
+                        // ==================================
 
                         .requestMatchers(
                                 "/api/auth/signup",
@@ -118,27 +124,40 @@ public class SecurityConfig {
                                 "/api/auth/otp/phone/send",
                                 "/api/auth/otp/phone/verify",
 
-                                //OTP authentication
+                                // OTP authentication
                                 "/api/auth/otp/login/email/send",
                                 "/api/auth/otp/login/email/verify",
                                 "/api/auth/otp/login/phone/send",
                                 "/api/auth/otp/login/phone/verify",
 
-                                //Admin Login
+                                // Admin authentication
                                 "/api/admin/auth/login",
                                 "/api/auth/registration/resume",
                                 "/api/admin/auth/refresh-token",
                                 "/api/admin/auth/logout",
 
-                                //Subscription Plans
+                                // Public subscription plans
                                 "/api/subscription-plans"
                         ).permitAll()
 
-                        // Swagger documentation
+                        // ==================================
+                        // SWAGGER DOCUMENTATION
+                        // ==================================
+
                         .requestMatchers(
                                 "/swagger-ui.html",
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**"
+                        ).permitAll()
+
+                        // ==================================
+                        // PAYMENT GATEWAY WEBHOOKS
+                        // ==================================
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/payments/webhook/razorpay",
+                                "/api/payments/webhook/stripe"
                         ).permitAll()
 
                         // ==================================
@@ -149,9 +168,17 @@ public class SecurityConfig {
                                 "/api/auth/logout-all"
                         ).authenticated()
 
+                        // ==================================
+                        // ADMIN ENDPOINTS
+                        // ==================================
+
                         .requestMatchers(
                                 "/api/admin/**"
                         ).hasRole("ADMIN")
+
+                        // ==================================
+                        // ALL OTHER API ENDPOINTS
+                        // ==================================
 
                         .requestMatchers(
                                 "/api/**"
@@ -160,7 +187,10 @@ public class SecurityConfig {
                         .anyRequest().permitAll()
                 )
 
-                // Custom exception handlers.
+                // ==================================
+                // CUSTOM EXCEPTION HANDLERS
+                // ==================================
+
                 .exceptionHandling(exception -> exception
 
                         .authenticationEntryPoint(
@@ -172,7 +202,10 @@ public class SecurityConfig {
                         )
                 )
 
-                // JWT validation.
+                // ==================================
+                // JWT VALIDATION
+                // ==================================
+
                 .oauth2ResourceServer(oauth2 -> oauth2
 
                         .authenticationEntryPoint(
@@ -189,11 +222,19 @@ public class SecurityConfig {
                         )
                 )
 
+                // ==================================
+                // CORS CONFIGURATION
+                // ==================================
+
                 .cors(cors ->
                         cors.configurationSource(
                                 corsConfigurationSource()
                         )
                 )
+
+                // ==================================
+                // CUSTOM RATE LIMITING FILTERS
+                // ==================================
 
                 .addFilterBefore(
                         rateLimitIpFilter,
@@ -207,6 +248,7 @@ public class SecurityConfig {
 
                 .build();
     }
+
 
 
     @Bean

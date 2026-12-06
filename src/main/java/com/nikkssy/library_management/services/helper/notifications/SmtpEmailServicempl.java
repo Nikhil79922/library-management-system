@@ -1,4 +1,4 @@
-package com.nikkssy.library_management.services.helper.email;
+package com.nikkssy.library_management.services.helper.notifications;
 
 import com.nikkssy.library_management.services.impl.email.EmailService;
 import jakarta.mail.internet.MimeMessage;
