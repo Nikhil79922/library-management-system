@@ -1,8 +1,8 @@
 package com.nikkssy.library_management.services.businessLogic;
 
 
-import com.nikkssy.library_management.dto.Subscriptions.request.CreateSubscriptionRequest;
-import com.nikkssy.library_management.dto.Subscriptions.response.SubscriptionResponse;
+import com.nikkssy.library_management.dto.subscriptions.request.CreateSubscriptionRequest;
+import com.nikkssy.library_management.dto.subscriptions.response.SubscriptionResponse;
 import com.nikkssy.library_management.dto.commonRes.PageResponse;
 import com.nikkssy.library_management.entity.Subscription;
 import com.nikkssy.library_management.entity.SubscriptionPlan;
@@ -18,6 +18,7 @@ import com.nikkssy.library_management.services.impl.SubscriptionService;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -94,10 +95,6 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         // 7. Persist subscription
         Subscription savedSubscription =
                 subscriptionRepository.save(subscription);
-
-        // 8. Payment gateway integration will be added here.
-        // Do not activate the subscription until payment is verified.
-
         return subscriptionMapper.toResponse(savedSubscription);
     }
 
@@ -147,12 +144,18 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     @Override
     @Transactional
     public SubscriptionResponse cancelSubscription(Long subscriptionId, String reason) {
+
         Subscription subs =
                 subscriptionRepository.findByIdForUpdate(subscriptionId).orElseThrow(
                         () -> new NotFoundException(
                                 "Subscription not found with id: " + subscriptionId
                         )
                 );
+
+        Users user = getCurrentUser();
+        if (!Objects.equals(subs.getUser().getId(), user.getId())) {
+            throw new ForbiddenException("You are not authorized to cancel this subscription.");
+        }
 
         if(!subs.isActive()) {
             throw new ForbiddenException("Subscription is already inactive.");
@@ -161,25 +164,6 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         //Mark subscription canceled
         subs.cancel(reason);
         return subscriptionMapper.toResponse(subs);
-    }
-
-    @Override
-    @Transactional
-    public SubscriptionResponse activateSubscription(Long subscriptionId, Long paymentId) {
-        Subscription subs =
-                subscriptionRepository.findById(subscriptionId).orElseThrow(
-                        () -> new NotFoundException(
-                                "Subscription not found with id: " + subscriptionId
-                        )
-                );
-        // Create Payment request
-
-
-        // Activate after payment verification
-        subs.activate();
-        subscriptionRepository.save(subs);
-
-        return null;
     }
 
     @Override

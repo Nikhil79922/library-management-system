@@ -1,8 +1,8 @@
 
 package com.nikkssy.library_management.mapper;
 
-import com.nikkssy.library_management.dto.Subscriptions.request.CreateSubscriptionRequest;
-import com.nikkssy.library_management.dto.Subscriptions.response.SubscriptionResponse;
+import com.nikkssy.library_management.dto.subscriptions.request.CreateSubscriptionRequest;
+import com.nikkssy.library_management.dto.subscriptions.response.SubscriptionResponse;
 import com.nikkssy.library_management.entity.Subscription;
 import com.nikkssy.library_management.entity.SubscriptionPlan;
 import com.nikkssy.library_management.entity.Users;

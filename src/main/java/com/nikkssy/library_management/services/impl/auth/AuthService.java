@@ -1,6 +1,6 @@
 package com.nikkssy.library_management.services.impl.auth;
 
-import com.nikkssy.library_management.dto.Users.UserResponse;
+import com.nikkssy.library_management.dto.users.UserResponse;
 import com.nikkssy.library_management.dto.auth.request.*;
 import com.nikkssy.library_management.dto.auth.response.AuthResult;
 import com.nikkssy.library_management.dto.auth.response.RegistrationResponse;

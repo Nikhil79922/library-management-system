@@ -1,6 +1,6 @@
 package com.nikkssy.library_management.services.businessLogic.payment;
 
-import com.nikkssy.library_management.dto.Users.UserResponse;
+import com.nikkssy.library_management.dto.users.UserResponse;
 import com.nikkssy.library_management.dto.commonRes.PageResponse;
 import com.nikkssy.library_management.dto.payment.request.CreatePaymentRequest;
 import com.nikkssy.library_management.dto.payment.request.PaymentVerifyRequest;
@@ -43,7 +43,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 
 
@@ -720,6 +722,11 @@ public class PaymentServiceImpl implements PaymentService {
         payment.setPaymentStatus(targetStatus);
         payment.setFailureReason(failureReason);
 
+        // Keep the subscription's status in sync so the user is not blocked from retrying
+        if (targetStatus != PaymentStatus.CONFIRMED && payment.getSubscription() != null) {
+            payment.getSubscription().setPaymentStatus(targetStatus);
+        }
+
         log.info(
                 "Payment status updated successfully. transactionId={}, status={}, gateway={}",
                 payment.getTransactionId(),
@@ -728,6 +735,25 @@ public class PaymentServiceImpl implements PaymentService {
         );
     }
 
+
+    private static final String STALE_REASON = "Payment not completed within 30 minutes";
+
+    @Override
+    @Transactional
+    public int cancelStalePayments() {
+
+        Instant cutoff = Instant.now().minus(Duration.ofMinutes(30));
+
+        int cancelled = paymentRepository.cancelStalePayments(
+                PaymentStatus.PENDING, PaymentStatus.CANCELLED, STALE_REASON, cutoff);
+
+        if (cancelled > 0) {
+            subscriptionRepository.syncCancelledSubscriptions(
+                    PaymentStatus.PENDING, PaymentStatus.CANCELLED, STALE_REASON);
+        }
+
+        return cancelled;
+    }
 
 
 

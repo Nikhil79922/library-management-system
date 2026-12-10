@@ -1,6 +1,6 @@
 package com.nikkssy.library_management.repository;
 
-import com.nikkssy.library_management.dto.Users.UserListResponse;
+import com.nikkssy.library_management.dto.users.UserListResponse;
 import com.nikkssy.library_management.entity.Users;
 import com.nikkssy.library_management.entity.enums.Role;
 import jakarta.persistence.LockModeType;

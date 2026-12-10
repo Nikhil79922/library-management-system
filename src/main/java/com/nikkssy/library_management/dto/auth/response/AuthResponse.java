@@ -1,7 +1,7 @@
 
 package com.nikkssy.library_management.dto.auth.response;
 
-import com.nikkssy.library_management.dto.Users.UserResponse;
+import com.nikkssy.library_management.dto.users.UserResponse;
 
 public record AuthResponse(
         String accessToken,

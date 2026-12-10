@@ -1,9 +1,9 @@
 
 package com.nikkssy.library_management.mapper;
 
-import com.nikkssy.library_management.dto.Users.UserListResponse;
+import com.nikkssy.library_management.dto.users.UserListResponse;
 import com.nikkssy.library_management.dto.auth.request.RegisterRequest;
-import com.nikkssy.library_management.dto.Users.UserResponse;
+import com.nikkssy.library_management.dto.users.UserResponse;
 import com.nikkssy.library_management.entity.UserAuthProvider;
 import com.nikkssy.library_management.entity.Users;
 import com.nikkssy.library_management.entity.enums.AuthProvider;

@@ -1,4 +1,4 @@
-package com.nikkssy.library_management.dto.Subscriptions.request;
+package com.nikkssy.library_management.dto.subscriptions.request;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

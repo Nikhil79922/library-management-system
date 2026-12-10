@@ -1,7 +1,6 @@
 
 package com.nikkssy.library_management.entity;
 
-import com.nikkssy.library_management.dto.Users.UserResponse;
 import com.nikkssy.library_management.entity.enums.PaymentGateways;
 import com.nikkssy.library_management.entity.enums.PaymentStatus;
 import com.nikkssy.library_management.entity.enums.PaymentType;

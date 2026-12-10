@@ -24,4 +24,6 @@ public interface PaymentService {
     void handleRazorpayWebhook(byte[] payload, String signature);
 
     void handleStripeWebhook(byte[] payload, String signature);
+
+    int cancelStalePayments();
 }

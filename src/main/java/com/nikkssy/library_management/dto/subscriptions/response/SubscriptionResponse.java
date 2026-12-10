@@ -1,5 +1,5 @@
 
-package com.nikkssy.library_management.dto.Subscriptions.response;
+package com.nikkssy.library_management.dto.subscriptions.response;
 
 import com.nikkssy.library_management.entity.enums.PaymentStatus;
 

@@ -1,7 +1,7 @@
 package com.nikkssy.library_management.services.businessLogic;
 
-import com.nikkssy.library_management.dto.Users.UserListResponse;
-import com.nikkssy.library_management.dto.Users.UserResponse;
+import com.nikkssy.library_management.dto.users.UserListResponse;
+import com.nikkssy.library_management.dto.users.UserResponse;
 import com.nikkssy.library_management.dto.commonRes.PageResponse;
 import com.nikkssy.library_management.entity.Users;
 import com.nikkssy.library_management.entity.enums.Role;

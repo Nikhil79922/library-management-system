@@ -1,5 +1,5 @@
 package com.nikkssy.library_management.controllers.subscriptionController;
-import com.nikkssy.library_management.dto.Subscriptions.response.SubscriptionResponse;
+import com.nikkssy.library_management.dto.subscriptions.response.SubscriptionResponse;
 import com.nikkssy.library_management.dto.commonRes.PageResponse;
 import com.nikkssy.library_management.dto.commonRes.SuccessResponse;
 import com.nikkssy.library_management.services.impl.SubscriptionService;

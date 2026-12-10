@@ -47,7 +47,6 @@ public interface BookRepository extends JpaRepository<Book, Long>,
     FROM Book b
     WHERE b.active = true
 """)
-
     long sumAvailableCopiesForActiveBooks();
 
 }

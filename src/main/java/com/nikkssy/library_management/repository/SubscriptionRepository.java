@@ -65,4 +65,20 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, Long
             WHERE s.id = :id
             """)
     Optional<Subscription> findByIdForUpdate(Long id);
+
+    @Modifying
+    @Query("""
+    update Subscription s
+       set s.paymentStatus = :to
+     where s.paymentStatus = :from
+       and exists (select 1 from Payment p
+                    where p.subscription = s
+                      and p.paymentStatus = :to
+                      and p.failureReason = :reason)
+""")
+    int syncCancelledSubscriptions(
+            @Param("from") PaymentStatus from,
+            @Param("to") PaymentStatus to,
+            @Param("reason") String reason
+    );
 }
