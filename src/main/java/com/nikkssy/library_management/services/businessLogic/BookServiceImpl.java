@@ -11,7 +11,7 @@ import com.nikkssy.library_management.exception.ValidationException;
 import com.nikkssy.library_management.mapper.BookMapper;
 import com.nikkssy.library_management.repository.BookRepository;
 import com.nikkssy.library_management.services.impl.BookServices;
-import com.nikkssy.library_management.specification.BookSpecification;
+import com.nikkssy.library_management.repository.specification.BookSpecification;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;

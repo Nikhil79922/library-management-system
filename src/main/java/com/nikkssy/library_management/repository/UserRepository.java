@@ -31,7 +31,7 @@ public interface UserRepository extends JpaRepository<Users, Long> {
     boolean existsByCountryCodeAndPhone(String countryCode, String phone);
 
     @Query("""
-    SELECT new com.nikkssy.library_management.dto.Users.UserListResponse(
+    SELECT new com.nikkssy.library_management.dto.users.UserListResponse(
         u.id,
         u.fullName,
         u.username,

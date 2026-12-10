@@ -1,5 +1,5 @@
 
-package com.nikkssy.library_management.specification;
+package com.nikkssy.library_management.repository.specification;
 
 import com.nikkssy.library_management.dto.book.BookSearchSpecification;
 import com.nikkssy.library_management.entity.Book;

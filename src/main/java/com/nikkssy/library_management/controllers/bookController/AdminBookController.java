@@ -40,11 +40,6 @@ public class AdminBookController {
 
     private final BookServices bookService;
 
-
-    // =========================================
-    // CREATE BOOK
-    // =========================================
-
     @Operation(
             summary = "Create a book",
             description = "Creates a new book using the provided book details."

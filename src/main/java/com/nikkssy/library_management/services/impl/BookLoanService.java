@@ -7,6 +7,7 @@ import com.nikkssy.library_management.dto.bookLoan.request.BookLoanSearchSpecifi
 import com.nikkssy.library_management.dto.bookLoan.response.BookLoanResponse;
 import com.nikkssy.library_management.dto.commonRes.PageResponse;
 import com.nikkssy.library_management.entity.enums.BookLoanStatus;
+import com.nikkssy.library_management.dto.bookLoan.request.MarkLostRequest;
 import org.springframework.data.domain.Pageable;
 
 public interface BookLoanService {
@@ -57,4 +58,6 @@ public interface BookLoanService {
     PageResponse<BookLoanResponse> getOverdueLoans(
             Pageable pageRequest
     );
+
+    BookLoanResponse markAsLost(Long loanId, MarkLostRequest request);
 }
