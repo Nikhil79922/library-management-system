@@ -1,9 +1,11 @@
-
 package com.nikkssy.library_management.repository;
 
 import com.nikkssy.library_management.entity.Payment;
 import com.nikkssy.library_management.entity.enums.PaymentStatus;
+import com.nikkssy.library_management.entity.enums.PaymentType;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -27,6 +29,9 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     );
 
     Optional<Payment> findByIdAndUser_Id(Long paymentId, Long userId);
+
+    /** Admin listing filtered by payment type (MEMBERSHIP or FINE). */
+    Page<Payment> findByPaymentType(PaymentType paymentType, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

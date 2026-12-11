@@ -150,6 +150,10 @@ public class BookLoanServiceImpl implements BookLoanService {
     }
 
 
+    // =========================================
+    // CHECK IN (RETURN: GOOD or DAMAGED)
+    // =========================================
+
     /**
      * Admin marks a loan as returned. The request body is optional.
      * GOOD    -> RETURNED, copy goes back to stock.
@@ -209,6 +213,11 @@ public class BookLoanServiceImpl implements BookLoanService {
         return bookLoanMapper.toResponse(loan);
     }
 
+
+    // =========================================
+    // LOST
+    // =========================================
+
     /** Admin reports a loan as lost. The copy is NOT restocked. */
     @Override
     @Transactional
@@ -240,6 +249,11 @@ public class BookLoanServiceImpl implements BookLoanService {
 
         return bookLoanMapper.toResponse(loan);
     }
+
+
+    // =========================================
+    // RENEW
+    // =========================================
 
     @Override
     @Transactional
@@ -284,6 +298,11 @@ public class BookLoanServiceImpl implements BookLoanService {
 
         return bookLoanMapper.toResponse(loan);
     }
+
+
+    // =========================================
+    // READS
+    // =========================================
 
     @Override
     public BookLoanResponse getLoanById(Long loanId) {

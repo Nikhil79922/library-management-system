@@ -11,8 +11,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
-import io.swagger.v3.oas.annotations.tags.Tag;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -28,29 +26,39 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
 
+/**
+ * Member APIs. Swagger tag and bearerAuth requirement are assigned by OpenApiConfig
+ * from the URL prefix (/api/book-loans), so no @Tag or @SecurityRequirement is needed here.
+ */
 @RestController
 @RequestMapping("/api/book-loans")
 @RequiredArgsConstructor
 @Validated
-@Tag(
-        name = "Book Loans",
-        description = "APIs for members to check out, renew and track their borrowed books"
-)
-@SecurityRequirement(name = "bearerAuth")
 public class BookLoanController {
 
     private final BookLoanService bookLoanService;
 
     @Operation(
             summary = "Check out a book",
-            description = "Checks out a book for the authenticated member. Requires an active subscription, "
-                    + "no overdue loans, an available copy and a checkout limit that has not been reached."
+            description = """
+                    Checks out a book for the authenticated member.
+
+                    **Rules**
+                    - Account must be enabled
+                    - Must have an active, valid (non-expired) subscription
+                    - No overdue loans
+                    - No unpaid (`PENDING`) fines
+                    - Book must exist, be active and have at least one available copy
+                    - The same book cannot be checked out twice at once
+                    - Active loans must be below the plan's `maxBooksAllowed`
+                    - Loan duration: 5 to 50 days
+                    """
     )
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Book checked out successfully"),
-            @ApiResponse(responseCode = "400", description = "Invalid checkout details or validation failure"),
-            @ApiResponse(responseCode = "403", description = "Checkout not allowed (overdue books, limit reached, book unavailable or inactive account)"),
-            @ApiResponse(responseCode = "404", description = "Book or active subscription not found")
+            @ApiResponse(responseCode = "400", description = "Validation failure (e.g. duration outside 5-50 days)"),
+            @ApiResponse(responseCode = "403", description = "Inactive account, expired subscription, overdue loans, unpaid fines, inactive or unavailable book, already checked out, or plan limit reached"),
+            @ApiResponse(responseCode = "404", description = "Book not found or no active subscription")
     })
     @PostMapping
     public ResponseEntity<SuccessResponse<BookLoanResponse>> checkOutBook(
@@ -71,14 +79,23 @@ public class BookLoanController {
 
     @Operation(
             summary = "Renew a book loan",
-            description = "Extends the due date of one of your active, non-overdue loans, "
-                    + "up to the maximum number of renewals allowed."
+            description = """
+                    Extends the due date by **7 days**.
+
+                    **Rules**
+                    - Loan must belong to you
+                    - Subscription must be active and valid
+                    - Loan status must be `CHECKED_OUT` and not overdue
+                    - No unpaid (`PENDING`) fines
+                    - Maximum **2 renewals** per loan
+                    - Total loan duration cannot exceed **50 days**
+                    """
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Loan renewed successfully"),
-            @ApiResponse(responseCode = "400", description = "Renewal would exceed the maximum loan duration"),
-            @ApiResponse(responseCode = "403", description = "Not your loan, overdue, or renewal limit reached"),
-            @ApiResponse(responseCode = "404", description = "Book loan not found")
+            @ApiResponse(responseCode = "400", description = "Renewal would exceed the 50-day maximum"),
+            @ApiResponse(responseCode = "403", description = "Not your loan, subscription expired, loan overdue or not active, unpaid fines, or renewal limit reached"),
+            @ApiResponse(responseCode = "404", description = "Loan or active subscription not found")
     })
     @PatchMapping("/{loanId}/renew")
     public ResponseEntity<SuccessResponse<BookLoanResponse>> renewCheckOut(

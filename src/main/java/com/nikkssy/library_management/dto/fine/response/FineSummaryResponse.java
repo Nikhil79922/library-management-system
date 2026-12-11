@@ -1,6 +1,7 @@
 package com.nikkssy.library_management.dto.fine.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.math.BigDecimal;
 
 @Schema(description = "Summary of a member's unpaid fines")

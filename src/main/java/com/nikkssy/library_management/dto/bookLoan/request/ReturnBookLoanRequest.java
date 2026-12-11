@@ -23,7 +23,7 @@ public record ReturnBookLoanRequest(
         BookCondition condition,
 
         @Schema(
-                description = "Damage charge in INR. Required and must be greater than 0 when condition is DAMAGED.",
+                description = "Damage charge in INR. Required and must be greater than 0 when condition is DAMAGED. Not allowed when GOOD.",
                 example = "200.00"
         )
         @DecimalMin(value = "0.01", message = "Damage charge must be greater than 0")

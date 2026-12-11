@@ -5,18 +5,26 @@ import com.nikkssy.library_management.dto.payment.response.PaymentLinkResponse;
 import com.nikkssy.library_management.dto.payment.response.PaymentOrderResponse;
 import com.nikkssy.library_management.dto.payment.response.PaymentResponse;
 import com.nikkssy.library_management.dto.payment.response.PaymentVerificationResult;
+import com.nikkssy.library_management.entity.Fine;
 import com.nikkssy.library_management.entity.Payment;
+import com.nikkssy.library_management.entity.enums.PaymentGateways;
 import com.nikkssy.library_management.entity.enums.PaymentStatus;
+import com.nikkssy.library_management.entity.enums.PaymentType;
 import com.nikkssy.library_management.entity.Subscription;
 import com.nikkssy.library_management.entity.Users;
 import com.stripe.model.checkout.Session;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Component
 public class PaymentMapper {
+
+    // Fines are always charged in INR
+    private static final String FINE_CURRENCY = "INR";
 
     public Payment toEntity(
             CreatePaymentRequest request,
@@ -40,6 +48,39 @@ public class PaymentMapper {
 
         payment.setPaymentStatus(PaymentStatus.PENDING);
         payment.setDescription(request.description());
+        payment.setInitiatedPaymentAt(Instant.now());
+
+        return payment;
+    }
+
+    /**
+     * Builds a PENDING payment for one or more fines.
+     * The amount is the server-side sum of the fines, never a client value.
+     * There is no subscription on a fine payment.
+     */
+    public Payment toFinePaymentEntity(
+            PaymentGateways gateway,
+            Users user,
+            BigDecimal amount,
+            List<Fine> fines
+    ) {
+        Payment payment = new Payment();
+
+        payment.setUser(user);
+        payment.setSubscription(null);
+
+        payment.setPaymentType(PaymentType.FINE);
+        payment.setPaymentGateway(gateway);
+
+        payment.setAmount(amount);
+        payment.setCurrency(FINE_CURRENCY);
+
+        payment.setTransactionId(
+                "TXN-" + UUID.randomUUID()
+        );
+
+        payment.setPaymentStatus(PaymentStatus.PENDING);
+        payment.setDescription("Library fine payment (" + fines.size() + " fine(s))");
         payment.setInitiatedPaymentAt(Instant.now());
 
         return payment;

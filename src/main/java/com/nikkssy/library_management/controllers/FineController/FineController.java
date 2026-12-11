@@ -2,48 +2,83 @@ package com.nikkssy.library_management.controllers.FineController;
 
 import com.nikkssy.library_management.dto.commonRes.PageResponse;
 import com.nikkssy.library_management.dto.commonRes.SuccessResponse;
+import com.nikkssy.library_management.dto.fine.request.CreateFinePaymentRequest;
 import com.nikkssy.library_management.dto.fine.response.FineResponse;
 import com.nikkssy.library_management.dto.fine.response.FineSummaryResponse;
+import com.nikkssy.library_management.dto.payment.response.PaymentOrderResponse;
 import com.nikkssy.library_management.entity.enums.FineStatus;
 import com.nikkssy.library_management.services.impl.FineService;
+import com.nikkssy.library_management.services.impl.PaymentService;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
+/**
+ * Member APIs for fines. Swagger tag and bearerAuth requirement are assigned by
+ * OpenApiConfig from the URL prefix (/api/fines).
+ */
 @RestController
 @RequestMapping("/api/fines")
 @RequiredArgsConstructor
+@Validated
 public class FineController {
 
     private final FineService fineService;
+    private final PaymentService paymentService;
 
-    @Operation(summary = "Get my fines",
-            description = "Returns your fines. Pending fines block new checkouts and renewals.")
+
+    @Operation(
+            summary = "Get my fines",
+            description = "Returns your fines with pagination. Optionally filter by status. "
+                    + "Pending fines block new checkouts and renewals. Newest first."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Fines retrieved successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid status, sort field or pagination parameters")
+    })
     @GetMapping("/me")
     public ResponseEntity<SuccessResponse<PageResponse<FineResponse>>> getMyFines(
+
+            @Parameter(description = "Filter by fine status (optional)", example = "PENDING")
             @RequestParam(required = false) FineStatus status,
+
             @ParameterObject
-            @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC)
+            @PageableDefault(
+                    size = 10,
+                    sort = "createdAt",
+                    direction = Sort.Direction.DESC
+            )
             Pageable pageable) {
 
-        return ResponseEntity.ok(new SuccessResponse<>(
-                true, "Fines retrieved successfully",
-                fineService.getMyFines(status, pageable),
-                LocalDateTime.now(), HttpStatus.OK.value()));
+        PageResponse<FineResponse> resData = fineService.getMyFines(status, pageable);
+
+        return ResponseEntity.ok(
+                new SuccessResponse<>(
+                        true,
+                        "Fines retrieved successfully",
+                        resData,
+                        LocalDateTime.now(),
+                        HttpStatus.OK.value()
+                )
+        );
     }
+
 
     @Operation(
             summary = "Get my fine summary",
@@ -65,6 +100,45 @@ public class FineController {
                         resData,
                         LocalDateTime.now(),
                         HttpStatus.OK.value()
+                )
+        );
+    }
+
+
+    @Operation(
+            summary = "Pay fines online",
+            description = """
+                    Creates a payment order for your pending fines.
+
+                    **Rules**
+                    - Send either `fineIds` or `payAllPending = true`, not both
+                    - Every fine must be yours and `PENDING`
+                    - A fine with a payment already in progress cannot be paid again
+                    - The amount is calculated by the server from the fines
+                    - Complete the payment with the returned link, then call the payment verify endpoint
+                      (or wait for the gateway webhook). Fines are marked `PAID` automatically on success
+                    - If the payment fails, is cancelled or expires, the fines stay `PENDING` and can be paid again
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Payment order created successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid selection, fine not pending, or payment already in progress"),
+            @ApiResponse(responseCode = "403", description = "Fine belongs to another user or account inactive"),
+            @ApiResponse(responseCode = "404", description = "One or more fines not found")
+    })
+    @PostMapping("/pay")
+    public ResponseEntity<SuccessResponse<PaymentOrderResponse>> payFines(
+            @Valid @RequestBody CreateFinePaymentRequest request) {
+
+        PaymentOrderResponse resData = paymentService.createFinePaymentOrder(request);
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                new SuccessResponse<>(
+                        true,
+                        "Fine payment order created successfully",
+                        resData,
+                        LocalDateTime.now(),
+                        HttpStatus.CREATED.value()
                 )
         );
     }

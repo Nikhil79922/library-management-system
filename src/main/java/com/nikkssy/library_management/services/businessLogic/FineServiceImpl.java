@@ -5,8 +5,12 @@ import com.nikkssy.library_management.dto.fine.response.FineResponse;
 import com.nikkssy.library_management.dto.fine.response.FineSummaryResponse;
 import com.nikkssy.library_management.entity.BookLoan;
 import com.nikkssy.library_management.entity.Fine;
+import com.nikkssy.library_management.entity.Payment;
+import com.nikkssy.library_management.entity.enums.FineSettlementSource;
 import com.nikkssy.library_management.entity.enums.FineStatus;
 import com.nikkssy.library_management.entity.enums.FineType;
+import com.nikkssy.library_management.entity.enums.PaymentStatus;
+import com.nikkssy.library_management.exception.ForbiddenException;
 import com.nikkssy.library_management.exception.NotFoundException;
 import com.nikkssy.library_management.exception.ValidationException;
 import com.nikkssy.library_management.mapper.FineMapper;
@@ -15,6 +19,7 @@ import com.nikkssy.library_management.repository.UserRepository;
 import com.nikkssy.library_management.services.impl.FineService;
 import com.nikkssy.library_management.services.impl.auth.AuthService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -25,8 +30,10 @@ import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -105,7 +112,111 @@ public class FineServiceImpl implements FineService {
 
 
     // =========================================
-    // SETTLEMENT
+    // ONLINE PAYMENT SUPPORT (called from PaymentServiceImpl)
+    // =========================================
+
+    /** Locks and validates the fines a member wants to pay online. */
+    @Override
+    @Transactional
+    public List<Fine> lockPayableFines(Long userId, List<Long> fineIds, boolean payAllPending) {
+
+        boolean hasIds = fineIds != null && !fineIds.isEmpty();
+
+        if (payAllPending == hasIds) {
+            throw new ValidationException(
+                    "Provide either fineIds or payAllPending = true, not both and not neither");
+        }
+
+        List<Fine> fines;
+
+        if (payAllPending) {
+
+            fines = fineRepository.findPendingByUserForUpdate(userId);
+
+            if (fines.isEmpty()) {
+                throw new ValidationException("You have no pending fines to pay");
+            }
+
+        } else {
+
+            List<Long> distinctIds = fineIds.stream().distinct().sorted().toList();
+
+            fines = fineRepository.findAllByIdForUpdate(distinctIds);
+
+            if (fines.size() != distinctIds.size()) {
+                throw new NotFoundException("One or more fines were not found");
+            }
+
+            for (Fine fine : fines) {
+                if (!Objects.equals(fine.getUser().getId(), userId)) {
+                    throw new ForbiddenException(
+                            "You are not authorized to pay one or more of these fines");
+                }
+            }
+        }
+
+        for (Fine fine : fines) {
+
+            if (fine.getStatus() != FineStatus.PENDING) {
+                throw new ValidationException(
+                        "Fine " + fine.getId() + " is not pending. Current status: " + fine.getStatus());
+            }
+
+            if (hasPaymentInProgress(fine)) {
+                throw new ValidationException(
+                        "A payment is already in progress for fine " + fine.getId());
+            }
+        }
+
+        return fines;
+    }
+
+    @Override
+    @Transactional
+    public void attachPayment(List<Fine> fines, Payment payment) {
+        fines.forEach(fine -> fine.setPayment(payment));
+    }
+
+    /** Called once a payment is CONFIRMED. Safe to call twice: only PENDING fines change. */
+    @Override
+    @Transactional
+    public void settleFinesForPayment(Payment payment) {
+
+        List<Fine> fines = fineRepository.findByPaymentIdForUpdate(payment.getId());
+
+        Instant now = Instant.now();
+        int settled = 0;
+
+        for (Fine fine : fines) {
+
+            if (fine.getStatus() != FineStatus.PENDING) {
+                log.warn("Fine {} was already {} when payment {} was confirmed",
+                        fine.getId(), fine.getStatus(), payment.getTransactionId());
+                continue;
+            }
+
+            fine.setStatus(FineStatus.PAID);
+            fine.setSettledDate(now);
+            fine.setSettlementSource(FineSettlementSource.ONLINE_PAYMENT);
+            settled++;
+        }
+
+        if (settled == 0) {
+            log.error("Payment {} confirmed but no pending fines were linked to it",
+                    payment.getTransactionId());
+        }
+    }
+
+    private boolean hasPaymentInProgress(Fine fine) {
+        Payment payment = fine.getPayment();
+        return payment != null
+                && (payment.getPaymentStatus() == PaymentStatus.PENDING
+                || payment.getPaymentStatus() == PaymentStatus.PROCESSING);
+    }
+
+
+    // =========================================
+    // ADMIN SETTLEMENT (desk payment / waiver)
     // =========================================
 
     @Override
@@ -130,8 +241,16 @@ public class FineServiceImpl implements FineService {
             throw new ValidationException("Fine is not pending. Current status: " + fine.getStatus());
         }
 
+        if (hasPaymentInProgress(fine)) {
+            throw new ValidationException(
+                    "An online payment is in progress for this fine. Wait for it to finish or expire");
+        }
+
         fine.setStatus(target);
         fine.setSettledDate(Instant.now());
+        fine.setSettlementSource(target == FineStatus.WAIVED
+                ? FineSettlementSource.ADMIN_WAIVER
+                : FineSettlementSource.ADMIN_DESK);
 
         return fineMapper.toResponse(fine);
     }
@@ -156,6 +275,11 @@ public class FineServiceImpl implements FineService {
     }
 
     @Override
+    public FineSummaryResponse getMyFineSummary() {
+        return buildSummary(authService.getCurrentUser().id());
+    }
+
+    @Override
     public PageResponse<FineResponse> getFines(FineStatus status, Pageable pageable) {
         validateSort(pageable);
         return toPageResponse(fineRepository.search(status, pageable));
@@ -173,32 +297,29 @@ public class FineServiceImpl implements FineService {
     }
 
     @Override
-    public List<FineResponse> getLoanFines(Long loanId) {
-        return fineMapper.toResponseList(fineRepository.findByBookLoan_Id(loanId));
-    }
-
-    @Override
-    public FineSummaryResponse getMyFineSummary() {
-        return buildSummary(authService.getCurrentUser().id());
-    }
-
-    @Override
     public FineSummaryResponse getUserFineSummary(Long userId) {
+
         if (!userRepository.existsById(userId)) {
             throw new NotFoundException("User not found with id: " + userId);
         }
+
         return buildSummary(userId);
     }
 
-    private FineSummaryResponse buildSummary(Long userId) {
-        long count = fineRepository.countByUser_IdAndStatus(userId, FineStatus.PENDING);
-        return new FineSummaryResponse(getPendingTotal(userId), count, count > 0);
+    @Override
+    public List<FineResponse> getLoanFines(Long loanId) {
+        return fineMapper.toResponseList(fineRepository.findByBookLoan_Id(loanId));
     }
 
 
     // =========================================
     // HELPERS
     // =========================================
+
+    private FineSummaryResponse buildSummary(Long userId) {
+        long count = fineRepository.countByUser_IdAndStatus(userId, FineStatus.PENDING);
+        return new FineSummaryResponse(getPendingTotal(userId), count, count > 0);
+    }
 
     /** Started days late (any part of a day counts as a full day). Zero when on time. */
     private long calculateLateDays(Instant dueDate, Instant until) {

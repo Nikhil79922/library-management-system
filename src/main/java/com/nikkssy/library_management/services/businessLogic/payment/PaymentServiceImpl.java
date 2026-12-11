@@ -2,12 +2,14 @@ package com.nikkssy.library_management.services.businessLogic.payment;
 
 import com.nikkssy.library_management.dto.users.UserResponse;
 import com.nikkssy.library_management.dto.commonRes.PageResponse;
+import com.nikkssy.library_management.dto.fine.request.CreateFinePaymentRequest;
 import com.nikkssy.library_management.dto.payment.request.CreatePaymentRequest;
 import com.nikkssy.library_management.dto.payment.request.PaymentVerifyRequest;
 import com.nikkssy.library_management.dto.payment.response.PaymentLinkResponse;
 import com.nikkssy.library_management.dto.payment.response.PaymentOrderResponse;
 import com.nikkssy.library_management.dto.payment.response.PaymentResponse;
 import com.nikkssy.library_management.dto.payment.response.PaymentVerificationResult;
+import com.nikkssy.library_management.entity.Fine;
 import com.nikkssy.library_management.entity.Payment;
 import com.nikkssy.library_management.entity.Subscription;
 import com.nikkssy.library_management.entity.Users;
@@ -23,6 +25,7 @@ import com.nikkssy.library_management.repository.SubscriptionRepository;
 import com.nikkssy.library_management.repository.UserRepository;
 import com.nikkssy.library_management.services.businessLogic.payment.resolver.PaymentStrategyResolver;
 import com.nikkssy.library_management.services.businessLogic.payment.strategy.PaymentStrategy;
+import com.nikkssy.library_management.services.impl.FineService;
 import com.nikkssy.library_management.services.impl.PaymentService;
 import com.nikkssy.library_management.services.impl.auth.AuthService;
 import com.razorpay.RazorpayException;
@@ -61,6 +64,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentMapper paymentMapper;
     private final AuthService  authService;
     private final StripeClient stripeClient;
+    private final FineService fineService;
 
     @Value("${razorpay.webhook.secret}")
     private String razorpayWebhookSecret;
@@ -133,6 +137,62 @@ public class PaymentServiceImpl implements PaymentService {
 
 
     /**
+     * Creates a gateway order for the member's pending fines.
+     * The amount is always the sum of the fines in the database, never a client value.
+     * Fines are marked PAID later by handlePaymentStatus() once the payment is confirmed.
+     */
+    @Override
+    @Transactional
+    public PaymentOrderResponse createFinePaymentOrder(CreateFinePaymentRequest request) {
+
+        UserResponse currentUser = authService.getCurrentUser();
+
+        Users user = userRepository.findById(currentUser.id())
+                .orElseThrow(() -> new NotFoundException(
+                        "User not found with id: " + currentUser.id()
+                ));
+
+        if (!user.getEnabled()) {
+            throw new ForbiddenException(
+                    "User is not active. Please contact the support team."
+            );
+        }
+
+        // Locks the fines and checks owner, status and in-flight payments
+        List<Fine> fines = fineService.lockPayableFines(
+                user.getId(),
+                request.fineIds(),
+                Boolean.TRUE.equals(request.payAllPending())
+        );
+
+        BigDecimal totalAmount = fines.stream()
+                .map(Fine::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2);
+
+        PaymentStrategy paymentStrategy = paymentStrategyResolver.resolve(
+                request.paymentGateway()
+        );
+
+        Payment payment = paymentMapper.toFinePaymentEntity(
+                request.paymentGateway(),
+                user,
+                totalAmount,
+                fines
+        );
+
+        Payment savedPayment = paymentRepository.save(payment);
+
+        fineService.attachPayment(fines, savedPayment);
+
+        PaymentLinkResponse paymentLink =
+                paymentStrategy.createPayment(savedPayment);
+
+        return paymentMapper.toOrderResponse(savedPayment, paymentLink);
+    }
+
+
+    /**
      * Manual verification for every gateway (Razorpay, Stripe).
      * The gateway strategy verifies the payment with the provider, then the
      * shared handlePaymentStatus() applies the result, exactly as webhooks do.
@@ -195,9 +255,19 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional(readOnly = true)
     public PageResponse<PaymentResponse> getAllPayments(Pageable pageable) {
-        Page<PaymentResponse> paymentDetails = paymentRepository.findAll(pageable)
-                .map(paymentMapper::toResponse);
-        return PageResponse.from(paymentDetails);
+        return getAllPayments(null, pageable);
+    }
+
+    /** Admin listing. Pass PaymentType.FINE to see only fine payments. */
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<PaymentResponse> getAllPayments(PaymentType paymentType, Pageable pageable) {
+
+        Page<Payment> payments = (paymentType == null)
+                ? paymentRepository.findAll(pageable)
+                : paymentRepository.findByPaymentType(paymentType, pageable);
+
+        return PageResponse.from(payments.map(paymentMapper::toResponse));
     }
 
 
@@ -624,6 +694,8 @@ public class PaymentServiceImpl implements PaymentService {
     /**
      * Common payment status handler.
      * Shared by manual verification and by the Razorpay and Stripe webhooks.
+     * Handles both membership payments (activates the subscription)
+     * and fine payments (marks the linked fines PAID).
      */
 
     private void handlePaymentStatus(
@@ -707,7 +779,7 @@ public class PaymentServiceImpl implements PaymentService {
             payment.setGatewayPaymentId(gatewayPaymentId);
             payment.setCompletedPaymentAt(Instant.now());
 
-            // 5. Activate associated subscription
+            // 5. Activate associated subscription (membership payments only)
             Subscription subscription = payment.getSubscription();
 
             if (subscription != null) {
@@ -715,6 +787,11 @@ public class PaymentServiceImpl implements PaymentService {
                 subscription.setPaymentStatus(PaymentStatus.CONFIRMED);
 
                 subscription.activate();
+            }
+
+            // 5b. Settle the fines covered by this payment (fine payments only)
+            if (payment.getPaymentType() == PaymentType.FINE) {
+                fineService.settleFinesForPayment(payment);
             }
         }
 

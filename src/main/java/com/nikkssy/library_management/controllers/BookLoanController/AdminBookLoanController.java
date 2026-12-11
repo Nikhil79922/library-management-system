@@ -2,6 +2,7 @@ package com.nikkssy.library_management.controllers.BookLoanController;
 
 import com.nikkssy.library_management.dto.bookLoan.request.BookLoanSearchSpecification;
 import com.nikkssy.library_management.dto.bookLoan.request.CreateBookLoanRequest;
+import com.nikkssy.library_management.dto.bookLoan.request.MarkLostRequest;
 import com.nikkssy.library_management.dto.bookLoan.request.ReturnBookLoanRequest;
 import com.nikkssy.library_management.dto.bookLoan.response.BookLoanResponse;
 import com.nikkssy.library_management.dto.commonRes.PageResponse;
@@ -13,8 +14,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
-import io.swagger.v3.oas.annotations.tags.Tag;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -30,15 +29,15 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
 
+/**
+ * Admin APIs. Swagger tag and bearerAuth requirement are assigned by OpenApiConfig
+ * from the URL prefix (/api/admin/book-loans). Admin-only access is enforced in the
+ * security config (/api/admin/** requires ROLE_ADMIN).
+ */
 @RestController
 @RequestMapping("/api/admin/book-loans")
 @RequiredArgsConstructor
 @Validated
-@Tag(
-        name = "Manage Book Loans",
-        description = "Administrative APIs for checking books in and out, and monitoring loans"
-)
-@SecurityRequirement(name = "bearerAuth")
 public class AdminBookLoanController {
 
     private final BookLoanService bookLoanService;
@@ -50,12 +49,13 @@ public class AdminBookLoanController {
 
     @Operation(
             summary = "Check out a book for a user",
-            description = "Checks out a book on behalf of the given user, applying the same rules as a member checkout."
+            description = "Checks out a book on behalf of the given user, applying the same rules as a member checkout "
+                    + "(valid subscription, no overdue loans, no unpaid fines, available copy, plan limit, 5 to 50 days)."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Book checked out successfully"),
             @ApiResponse(responseCode = "400", description = "Invalid checkout details or validation failure"),
-            @ApiResponse(responseCode = "403", description = "Checkout not allowed or administrator access required"),
+            @ApiResponse(responseCode = "403", description = "User account inactive, subscription expired, overdue loans, unpaid fines, book inactive or unavailable, already checked out, plan limit reached, or administrator access required"),
             @ApiResponse(responseCode = "404", description = "User, book or active subscription not found")
     })
     @PostMapping("/users/{userId}")
@@ -84,11 +84,22 @@ public class AdminBookLoanController {
 
     @Operation(
             summary = "Check in a returned book",
-            description = "Marks an active loan as returned and makes the copy available again."
+            description = """
+                    Marks an active loan (`CHECKED_OUT` or `OVERDUE`) as returned. The request body is optional.
+
+                    **Condition**
+                    - `GOOD` (default): loan becomes `RETURNED` and the copy goes back to stock
+                    - `DAMAGED`: loan becomes `DAMAGED`, the copy is **not** restocked, and a `damageFine` greater than 0 is required
+
+                    **Fines**
+                    - A `DAMAGE` fine is recorded for damaged returns
+                    - An `OVERDUE` fine (Rs 5 per started day, max Rs 500) is recorded when the book is late
+                    - A `damageFine` sent with a `GOOD` condition is rejected
+                    """
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Book checked in successfully"),
-            @ApiResponse(responseCode = "400", description = "Loan is not active or invalid request"),
+            @ApiResponse(responseCode = "400", description = "Loan is not active, damage charge missing or invalid, damage charge sent for a good return, or notes too long"),
             @ApiResponse(responseCode = "403", description = "Administrator access required"),
             @ApiResponse(responseCode = "404", description = "Book loan not found")
     })
@@ -104,6 +115,49 @@ public class AdminBookLoanController {
                 new SuccessResponse<>(
                         true,
                         "Book checked in successfully",
+                        resData,
+                        LocalDateTime.now(),
+                        HttpStatus.OK.value()
+                )
+        );
+    }
+
+
+    // =========================================
+    // LOST
+    // =========================================
+
+    @Operation(
+            summary = "Report a book as lost",
+            description = """
+                    Marks an active loan (`CHECKED_OUT` or `OVERDUE`) as `LOST`.
+
+                    **Rules**
+                    - A replacement charge greater than 0 is required
+                    - The overdue fine up to now is recorded (Rs 5 per started day, max Rs 500)
+                    - A `LOST` fine with the replacement charge is recorded
+                    - The copy is **not** returned to stock
+                    - Pending fines block the member's new checkouts and renewals
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Loan marked as lost"),
+            @ApiResponse(responseCode = "400", description = "Loan is not active, replacement charge is invalid, or notes too long"),
+            @ApiResponse(responseCode = "403", description = "Administrator access required"),
+            @ApiResponse(responseCode = "404", description = "Book loan not found")
+    })
+    @PatchMapping("/{loanId}/lost")
+    public ResponseEntity<SuccessResponse<BookLoanResponse>> markAsLost(
+            @Parameter(description = "ID of the lost loan", example = "1")
+            @PathVariable Long loanId,
+            @Valid @RequestBody MarkLostRequest request) {
+
+        BookLoanResponse resData = bookLoanService.markAsLost(loanId, request);
+
+        return ResponseEntity.ok(
+                new SuccessResponse<>(
+                        true,
+                        "Book loan marked as lost",
                         resData,
                         LocalDateTime.now(),
                         HttpStatus.OK.value()
@@ -155,7 +209,7 @@ public class AdminBookLoanController {
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Book loans search completed successfully"),
-            @ApiResponse(responseCode = "400", description = "Invalid search filters or pagination parameters"),
+            @ApiResponse(responseCode = "400", description = "Invalid search filters, sort field or pagination parameters"),
             @ApiResponse(responseCode = "403", description = "Administrator access required")
     })
     @GetMapping("/search")
@@ -198,7 +252,7 @@ public class AdminBookLoanController {
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Book loans retrieved successfully"),
-            @ApiResponse(responseCode = "400", description = "Invalid status or pagination parameters"),
+            @ApiResponse(responseCode = "400", description = "Invalid status, sort field or pagination parameters"),
             @ApiResponse(responseCode = "403", description = "Administrator access required"),
             @ApiResponse(responseCode = "404", description = "User not found")
     })
@@ -244,7 +298,7 @@ public class AdminBookLoanController {
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Overdue loans retrieved successfully"),
-            @ApiResponse(responseCode = "400", description = "Invalid pagination parameters"),
+            @ApiResponse(responseCode = "400", description = "Invalid sort field or pagination parameters"),
             @ApiResponse(responseCode = "403", description = "Administrator access required")
     })
     @GetMapping("/overdue")

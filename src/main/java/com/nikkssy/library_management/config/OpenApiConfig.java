@@ -1,4 +1,3 @@
-
 package com.nikkssy.library_management.config;
 
 import io.swagger.v3.oas.annotations.OpenAPIDefinition;
@@ -58,8 +57,7 @@ public class OpenApiConfig {
             String tag,
             String description,
             String prefix
-    ) {
-    }
+    ) {}
 
     // Sidebar groups
     private static final String MEMBER = "Member API";
@@ -142,6 +140,20 @@ public class OpenApiConfig {
                     "/api/payments"
             ),
 
+            new Module(
+                    MEMBER,
+                    "My Book Loans",
+                    "Check out, renew and track your borrowed books.",
+                    "/api/book-loans"
+            ),
+
+            new Module(
+                    MEMBER,
+                    "My Fines",
+                    "View your overdue, damage and lost-book fines, and pay them online.",
+                    "/api/fines"
+            ),
+
             // ==================================
             // ADMIN API
             // ==================================
@@ -196,24 +208,18 @@ public class OpenApiConfig {
             ),
 
             new Module(
-                    MEMBER,
-                    "My Book Loans",
-                    "Check out, renew and track your borrowed books.",
-                    "/api/book-loans"
+                    ADMIN,
+                    "Manage Book Loans",
+                    "Check books in and out for users, report lost books and monitor overdue loans.",
+                    "/api/admin/book-loans"
             ),
 
             new Module(
                     ADMIN,
-                    "Manage Book Loans",
-                    "Check books in and out for users and monitor overdue loans.",
-                    "/api/admin/book-loans"
-            ),
-
-            // Member
-            new Module(MEMBER, "My Fines", "View your overdue, damage and lost-book fines.", "/api/fines"),
-
-// Admin
-            new Module(ADMIN, "Manage Fines", "Review, settle and waive member fines.", "/api/admin/fines")
+                    "Manage Fines",
+                    "Review, settle and waive member fines.",
+                    "/api/admin/fines"
+            )
     );
 
     @Bean

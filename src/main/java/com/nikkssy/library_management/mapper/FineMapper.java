@@ -22,6 +22,8 @@ public class FineMapper {
                 fine.getStatus(),
                 fine.getReason(),
                 fine.getSettledDate(),
+                fine.getSettlementSource(),
+                fine.getPayment() != null ? fine.getPayment().getId() : null,
                 fine.getCreatedAt()
         );
     }
