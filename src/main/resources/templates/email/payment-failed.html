@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{email/layout :: layout('Your payment didn\'t go through', |Your ${amount} payment was not completed.|, ~{::content})}">
+<!--/*
+  Suggested subject: Your payment didn't go through
+  Variables: name, amount, description, reason (optional), transactionId, retryLink
+*/-->
+<body>
+<th:block th:fragment="content">
+    <th:block th:replace="~{email/components :: heading('Your payment didn\'t go through')}"></th:block>
+    <th:block th:replace="~{email/components :: hello(${name})}"></th:block>
+    <th:block th:replace="~{email/components :: figure(${amount}, ${description})}"></th:block>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 0;">
+        <th:block th:if="${reason != null}"><tr th:replace="~{email/components :: fact('What happened', ${reason})}"></tr></th:block>
+        <tr th:replace="~{email/components :: fact('Reference', ${transactionId})}"></tr>
+    </table>
+    <th:block th:replace="~{email/components :: button(${retryLink}, 'Try again')}"></th:block>
+    <p class="t-muted" style="margin:24px 0 0;font-size:14px;line-height:1.6;color:#676157;">If your bank shows the money as taken, contact the library with the reference above.</p>
+    <th:block th:replace="~{email/components :: signoff}"></th:block>
+</th:block>
+</body>
+</html>

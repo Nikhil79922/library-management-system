@@ -2,28 +2,73 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <body>
 
+<!-- Usage: th:replace="~{email/components :: heading('Your book is due')}" -->
+<h1 th:fragment="heading(text)" class="t-head h1" th:text="${text}"
+    style="margin:0 0 20px;font-family:'Cormorant Garamond',Georgia,'Times New Roman',serif;font-size:40px;line-height:1.05;font-weight:400;color:#0e0d0b;letter-spacing:-.6px;">Heading</h1>
+
+<!-- Usage: th:replace="~{email/components :: hello(${name})}" -->
+<p th:fragment="hello(name)" class="t-body" style="margin:0 0 12px;font-size:16px;line-height:1.65;color:#37332c;">
+    Hi <span th:text="${name}">Reader</span>,
+</p>
+
 <!-- Usage: th:replace="~{email/components :: button(${url}, 'Label')}" -->
-<table role="presentation" cellpadding="0" cellspacing="0" th:fragment="button(url, label)"
-       style="margin:28px 0;">
+<table role="presentation" cellpadding="0" cellspacing="0" th:fragment="button(url, label)" style="margin:32px 0 0;">
     <tr>
-        <td bgcolor="#4338ca" style="background:#4338ca;border-radius:8px;">
+        <td class="btn" bgcolor="#0e0d0b" style="background:#0e0d0b;border-radius:999px;">
             <a th:href="${url}" th:text="${label}"
-               style="display:inline-block;padding:14px 30px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;font-weight:600;line-height:1;color:#ffffff;text-decoration:none;border-radius:8px;">Action</a>
+               style="display:inline-block;padding:16px 32px;font-family:'Jost',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:500;line-height:1;letter-spacing:.4px;color:#fbfaf7;text-decoration:none;border-radius:999px;">Action</a>
         </td>
     </tr>
 </table>
 
-<!-- Usage: th:replace="~{email/components :: signoff}" -->
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" th:fragment="signoff"
-       style="margin-top:32px;">
+<!-- The book an email is about. Usage: th:replace="~{email/components :: book(${bookTitle}, ${author})}" (author may be null) -->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" th:fragment="book(title, author)" style="margin:28px 0 0;">
     <tr>
-        <td class="rule t-muted"
-            style="border-top:1px solid #e5e7eb;padding-top:20px;font-size:14px;line-height:1.6;color:#64748b;">
-            Best regards,<br>
-            <strong class="t-head" style="color:#0f172a;">The Library Management Team</strong>
+        <td width="6" bgcolor="#1f4d3a" style="width:6px;background:#1f4d3a;font-size:0;">&nbsp;</td>
+        <td class="panel" style="background:#efece4;padding:20px 24px;">
+            <div class="t-head" th:text="${title}" style="font-family:'Cormorant Garamond',Georgia,'Times New Roman',serif;font-size:26px;line-height:1.15;color:#0e0d0b;">Book title</div>
+            <div class="t-muted" th:if="${author != null}" style="margin-top:4px;font-size:15px;color:#676157;">by <span th:text="${author}">Author</span></div>
         </td>
     </tr>
 </table>
+
+<!-- One line of a facts table. Usage inside <table>: <tr th:replace="~{email/components :: fact('Due back', ${dueDate})}"></tr> -->
+<table>
+    <tr th:fragment="fact(label, value)">
+        <td class="rule t-muted" th:text="${label}" style="border-bottom:1px solid #dcd8cd;padding:13px 16px 13px 0;font-size:15px;color:#676157;">Label</td>
+        <td class="rule t-head" align="right" th:text="${value}" style="border-bottom:1px solid #dcd8cd;padding:13px 0;font-size:15px;color:#0e0d0b;">Value</td>
+    </tr>
+</table>
+
+<!-- One large figure. Usage: th:replace="~{email/components :: figure(${amount}, 'to pay')}" -->
+<div th:fragment="figure(value, caption)" style="margin:24px 0 0;">
+    <div class="t-head figure" th:text="${value}" style="font-family:'Cormorant Garamond',Georgia,'Times New Roman',serif;font-size:60px;line-height:1;color:#0e0d0b;letter-spacing:-1px;">0</div>
+    <div class="t-muted" th:text="${caption}" style="margin-top:6px;font-size:15px;color:#676157;">caption</div>
+</div>
+
+<!-- One-time code. Usage: th:replace="~{email/components :: code(${otp}, ${expiryMinutes})}" -->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" th:fragment="code(otp, minutes)" style="margin:28px 0 24px;">
+    <tr>
+        <td align="center" class="panel" style="background:#efece4;padding:32px 12px 28px;">
+            <div class="t-head otp" th:text="${otp}"
+                 style="font-family:'Cormorant Garamond',Georgia,'Times New Roman',serif;font-size:54px;line-height:1;letter-spacing:14px;padding-left:14px;color:#0e0d0b;">482913</div>
+            <div class="t-muted" style="margin-top:16px;font-size:14px;color:#676157;">
+                Works once, for the next <span th:text="${minutes}">5</span> minutes
+            </div>
+        </td>
+    </tr>
+</table>
+
+<!-- Usage: th:replace="~{email/components :: note('Text')}" -->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" th:fragment="note(text)" style="margin:28px 0 0;">
+    <tr>
+        <td class="warn" th:text="${text}"
+            style="background:#f6e6cf;border-left:3px solid #95550f;padding:14px 18px;font-size:14px;line-height:1.6;color:#5f370b;">Note</td>
+    </tr>
+</table>
+
+<!-- Usage: th:replace="~{email/components :: signoff}" -->
+<p th:fragment="signoff" class="t-muted" style="margin:36px 0 0;font-family:'Cormorant Garamond',Georgia,'Times New Roman',serif;font-size:19px;font-style:italic;color:#676157;">Donrifa</p>
 
 </body>
 </html>

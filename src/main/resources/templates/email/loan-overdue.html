@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{email/layout :: layout('This book is overdue', |${bookTitle} was due on ${dueDate}.|, ~{::content})}">
+<!--/*
+  Suggested subject: Overdue: {bookTitle}
+  Variables: name, bookTitle, author, dueDate, daysLate, estimatedFine
+*/-->
+<body>
+<th:block th:fragment="content">
+    <th:block th:replace="~{email/components :: heading('This book is overdue')}"></th:block>
+    <th:block th:replace="~{email/components :: hello(${name})}"></th:block>
+    <p class="t-body" style="margin:0 0 0px;font-size:16px;line-height:1.65;color:#37332c;">Please bring this back as soon as you can:</p>
+    <th:block th:replace="~{email/components :: book(${bookTitle}, ${author})}"></th:block>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 0;">
+        <tr th:replace="~{email/components :: fact('Was due', ${dueDate})}"></tr>
+        <tr th:replace="~{email/components :: fact('Days late', ${daysLate})}"></tr>
+        <tr th:replace="~{email/components :: fact('Fine so far', ${estimatedFine})}"></tr>
+    </table>
+    <th:block th:replace="~{email/components :: note('A late book costs ₹5 a day, up to ₹500. You can\'t borrow or renew anything else until it\'s back.')}"></th:block>
+    <th:block th:replace="~{email/components :: button(|${appUrl}/loans|, 'See your loans')}"></th:block>
+    <th:block th:replace="~{email/components :: signoff}"></th:block>
+</th:block>
+</body>
+</html>

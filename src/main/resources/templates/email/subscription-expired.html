@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{email/layout :: layout('Your membership has ended', |${planName} ended on ${endDate}.|, ~{::content})}">
+<!--/*
+  Suggested subject: Your membership has ended
+  Variables: name, planName, endDate
+*/-->
+<body>
+<th:block th:fragment="content">
+    <th:block th:replace="~{email/components :: heading('Your membership has ended')}"></th:block>
+    <th:block th:replace="~{email/components :: hello(${name})}"></th:block>
+    <p class="t-body" style="margin:0 0 12px;font-size:16px;line-height:1.65;color:#37332c;">Your <span th:text="${planName}">Reader</span> plan ended on <span th:text="${endDate}">1 Jan 2026</span>. Books you already have are still due on their dates, but you need a plan to borrow or renew.</p>
+    <th:block th:replace="~{email/components :: button(|${appUrl}/membership|, 'Choose a plan')}"></th:block>
+    <th:block th:replace="~{email/components :: signoff}"></th:block>
+</th:block>
+</body>
+</html>

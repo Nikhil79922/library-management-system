@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{email/layout :: layout('You borrowed a book', |${bookTitle} is yours until ${dueDate}.|, ~{::content})}">
+<!--/*
+  Suggested subject: You borrowed {bookTitle}
+  Variables: name, bookTitle, author, checkoutDate, dueDate
+*/-->
+<body>
+<th:block th:fragment="content">
+    <th:block th:replace="~{email/components :: heading('Enjoy the book')}"></th:block>
+    <th:block th:replace="~{email/components :: hello(${name})}"></th:block>
+    <p class="t-body" style="margin:0 0 0px;font-size:16px;line-height:1.65;color:#37332c;">You've borrowed:</p>
+    <th:block th:replace="~{email/components :: book(${bookTitle}, ${author})}"></th:block>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 0;">
+        <tr th:replace="~{email/components :: fact('Borrowed', ${checkoutDate})}"></tr>
+        <tr th:replace="~{email/components :: fact('Due back', ${dueDate})}"></tr>
+        <tr th:replace="~{email/components :: fact('Renewals', '2, of 7 days each')}"></tr>
+    </table>
+    <th:block th:replace="~{email/components :: button(|${appUrl}/loans|, 'See your loans')}"></th:block>
+    <th:block th:replace="~{email/components :: signoff}"></th:block>
+</th:block>
+</body>
+</html>

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{email/layout :: layout('A fine was added', |${amount} for ${bookTitle}.|, ~{::content})}">
+<!--/*
+  Suggested subject: A fine of {amount} was added to your account
+  Variables: name, amount, bookTitle, fineType (e.g. Late return), reason (optional), totalPending
+*/-->
+<body>
+<th:block th:fragment="content">
+    <th:block th:replace="~{email/components :: heading('A fine was added')}"></th:block>
+    <th:block th:replace="~{email/components :: hello(${name})}"></th:block>
+    <th:block th:replace="~{email/components :: figure(${amount}, ${bookTitle})}"></th:block>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 0;">
+        <tr th:replace="~{email/components :: fact('For', ${fineType})}"></tr>
+        <th:block th:if="${reason != null}"><tr th:replace="~{email/components :: fact('Details', ${reason})}"></tr></th:block>
+        <tr th:replace="~{email/components :: fact('Total to pay', ${totalPending})}"></tr>
+    </table>
+    <th:block th:replace="~{email/components :: note('You can\'t borrow or renew while a fine is unpaid.')}"></th:block>
+    <th:block th:replace="~{email/components :: button(|${appUrl}/fines|, 'Pay online')}"></th:block>
+    <p class="t-muted" style="margin:24px 0 0;font-size:14px;line-height:1.6;color:#676157;">Prefer to pay in person? Settle it at the library desk.</p>
+    <th:block th:replace="~{email/components :: signoff}"></th:block>
+</th:block>
+</body>
+</html>

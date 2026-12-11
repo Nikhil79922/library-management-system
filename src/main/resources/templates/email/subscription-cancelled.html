@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{email/layout :: layout('Your membership is cancelled', |${planName} is cancelled.|, ~{::content})}">
+<!--/*
+  Suggested subject: Your membership is cancelled
+  Variables: name, planName, cancelledDate, reason (optional)
+*/-->
+<body>
+<th:block th:fragment="content">
+    <th:block th:replace="~{email/components :: heading('Your membership is cancelled')}"></th:block>
+    <th:block th:replace="~{email/components :: hello(${name})}"></th:block>
+    <p class="t-body" style="margin:0 0 0px;font-size:16px;line-height:1.65;color:#37332c;">Your plan stopped straight away, as you asked. Please return any books you still have by their due dates.</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 0;">
+        <tr th:replace="~{email/components :: fact('Plan', ${planName})}"></tr>
+        <tr th:replace="~{email/components :: fact('Cancelled', ${cancelledDate})}"></tr>
+        <th:block th:if="${reason != null}"><tr th:replace="~{email/components :: fact('Reason', ${reason})}"></tr></th:block>
+    </table>
+    <th:block th:replace="~{email/components :: button(|${appUrl}/membership|, 'See plans')}"></th:block>
+    <th:block th:replace="~{email/components :: signoff}"></th:block>
+</th:block>
+</body>
+</html>

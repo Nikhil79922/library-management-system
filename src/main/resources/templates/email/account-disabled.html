@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{email/layout :: layout('Your account is disabled', 'You can\'t sign in for now.', ~{::content})}">
+<!--/*
+  Suggested subject: Your Donrifa account is disabled
+  Variables: name
+*/-->
+<body>
+<th:block th:fragment="content">
+    <th:block th:replace="~{email/components :: heading('Your account is disabled')}"></th:block>
+    <th:block th:replace="~{email/components :: hello(${name})}"></th:block>
+    <p class="t-body" style="margin:0 0 12px;font-size:16px;line-height:1.65;color:#37332c;">A library administrator has disabled your account, so you can't sign in or borrow for now. Any books you have are still due on their dates.</p>
+    <th:block th:replace="~{email/components :: button('mailto:' + ${supportEmail}, 'Contact the library')}"></th:block>
+    <th:block th:replace="~{email/components :: signoff}"></th:block>
+</th:block>
+</body>
+</html>

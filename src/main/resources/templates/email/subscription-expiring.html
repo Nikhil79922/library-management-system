@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{email/layout :: layout('Your membership ends soon', |${planName} ends in ${daysRemaining} days.|, ~{::content})}">
+<!--/*
+  Suggested subject: Your membership ends on {endDate}
+  Variables: name, planName, endDate, daysRemaining
+*/-->
+<body>
+<th:block th:fragment="content">
+    <th:block th:replace="~{email/components :: heading('Your membership ends soon')}"></th:block>
+    <th:block th:replace="~{email/components :: hello(${name})}"></th:block>
+    <th:block th:replace="~{email/components :: figure(${daysRemaining}, 'days left')}"></th:block>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 0;">
+        <tr th:replace="~{email/components :: fact('Plan', ${planName})}"></tr>
+        <tr th:replace="~{email/components :: fact('Ends', ${endDate})}"></tr>
+    </table>
+    <p class="t-body" style="margin:24px 0 0;font-size:16px;line-height:1.65;color:#37332c;">Plans don't renew by themselves. Once this one ends, you can choose a plan again.</p>
+    <th:block th:replace="~{email/components :: button(|${appUrl}/membership|, 'See plans')}"></th:block>
+    <th:block th:replace="~{email/components :: signoff}"></th:block>
+</th:block>
+</body>
+</html>

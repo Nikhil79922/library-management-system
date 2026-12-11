@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{email/layout :: layout('Thanks for returning your book', |Thanks for returning ${bookTitle}.|, ~{::content})}">
+<!--/*
+  Suggested subject: Returned: {bookTitle}
+  Variables: name, bookTitle, author, returnedDate, fineAmount (null when there is no fine)
+*/-->
+<body>
+<th:block th:fragment="content">
+    <th:block th:replace="~{email/components :: heading('Thanks for bringing it back')}"></th:block>
+    <th:block th:replace="~{email/components :: hello(${name})}"></th:block>
+    <p class="t-body" style="margin:0 0 0px;font-size:16px;line-height:1.65;color:#37332c;">We've checked this in:</p>
+    <th:block th:replace="~{email/components :: book(${bookTitle}, ${author})}"></th:block>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 0;">
+        <tr th:replace="~{email/components :: fact('Returned', ${returnedDate})}"></tr>
+        <th:block th:if="${fineAmount != null}"><tr th:replace="~{email/components :: fact('Fine added', ${fineAmount})}"></tr></th:block>
+    </table>
+    <th:block th:if="${fineAmount != null}">
+        <th:block th:replace="~{email/components :: button(|${appUrl}/fines|, 'Pay your fine')}"></th:block>
+    </th:block>
+    <th:block th:if="${fineAmount == null}">
+        <th:block th:replace="~{email/components :: button(|${appUrl}/books|, 'Find your next book')}"></th:block>
+    </th:block>
+    <th:block th:replace="~{email/components :: signoff}"></th:block>
+</th:block>
+</body>
+</html>
