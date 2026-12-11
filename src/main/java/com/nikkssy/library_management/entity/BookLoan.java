@@ -9,6 +9,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.Check;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -116,6 +117,14 @@ public class BookLoan extends BaseEntity {
     @Column(length = 1000)
     private String notes;
 
+    /**
+     * True once this loan took its copy off the book's total (damaged or lost). Loans closed before
+     * that was tracked stay false, so finding one of those books never adds a copy that was never removed.
+     */
+    @Column(name = "copy_written_off", nullable = false)
+    @ColumnDefault("false")
+    private boolean copyWrittenOff = false;
+
     @AssertTrue(message = "Due date must be after checkout date")
     public boolean isDueDateValid() {
         if (checkoutDate == null || dueDate == null) {
@@ -152,9 +161,11 @@ public class BookLoan extends BaseEntity {
         return dueDate.equals(expectedDueDate);
     }
 
+    /** Only a book that is still out can be overdue: returned, damaged and lost loans never are. */
     @Transient
     public boolean isOverdue() {
-        return actualReturnDate == null
+        return (status == BookLoanStatus.CHECKED_OUT || status == BookLoanStatus.OVERDUE)
+                && actualReturnDate == null
                 && dueDate != null
                 && Instant.now().isAfter(dueDate);
     }

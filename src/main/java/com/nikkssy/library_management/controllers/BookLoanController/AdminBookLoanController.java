@@ -2,6 +2,7 @@ package com.nikkssy.library_management.controllers.BookLoanController;
 
 import com.nikkssy.library_management.dto.bookLoan.request.BookLoanSearchSpecification;
 import com.nikkssy.library_management.dto.bookLoan.request.CreateBookLoanRequest;
+import com.nikkssy.library_management.dto.bookLoan.request.FoundBookRequest;
 import com.nikkssy.library_management.dto.bookLoan.request.MarkLostRequest;
 import com.nikkssy.library_management.dto.bookLoan.request.ReturnBookLoanRequest;
 import com.nikkssy.library_management.dto.bookLoan.response.BookLoanResponse;
@@ -89,11 +90,11 @@ public class AdminBookLoanController {
 
                     **Condition**
                     - `GOOD` (default): loan becomes `RETURNED` and the copy goes back to stock
-                    - `DAMAGED`: loan becomes `DAMAGED`, the copy is **not** restocked, and a `damageFine` greater than 0 is required
+                    - `DAMAGED`: loan becomes `DAMAGED`, the copy comes off the book's total, and a `damageFine` greater than 0 is required
 
                     **Fines**
                     - A `DAMAGE` fine is recorded for damaged returns
-                    - An `OVERDUE` fine (Rs 5 per started day, max Rs 500) is recorded when the book is late
+                    - An `OVERDUE` fine (by default Rs 5 per started day, max Rs 500) is recorded when the book is late
                     - A `damageFine` sent with a `GOOD` condition is rejected
                     """
     )
@@ -134,9 +135,9 @@ public class AdminBookLoanController {
 
                     **Rules**
                     - A replacement charge greater than 0 is required
-                    - The overdue fine up to now is recorded (Rs 5 per started day, max Rs 500)
+                    - The overdue fine up to now is recorded (by default Rs 5 per started day, max Rs 500)
                     - A `LOST` fine with the replacement charge is recorded
-                    - The copy is **not** returned to stock
+                    - The copy comes off the book's total. If the book turns up later, use `/found`
                     - Pending fines block the member's new checkouts and renewals
                     """
     )
@@ -158,6 +159,51 @@ public class AdminBookLoanController {
                 new SuccessResponse<>(
                         true,
                         "Book loan marked as lost",
+                        resData,
+                        LocalDateTime.now(),
+                        HttpStatus.OK.value()
+                )
+        );
+    }
+
+
+    // =========================================
+    // FOUND
+    // =========================================
+
+    @Operation(
+            summary = "Mark a lost book as found",
+            description = """
+                    Reverses a lost report. Only for loans that are `LOST`. The request body is optional.
+
+                    **Condition**
+                    - `GOOD` (default): loan becomes `RETURNED` and the copy goes back to stock
+                    - `DAMAGED`: loan becomes `DAMAGED`, the copy stays written off, and a `damageFine` greater than 0 is required
+
+                    **Money**
+                    - What is unpaid of the replacement charge is waived
+                    - With `refundReplacement = true`, what was already paid of it is refunded
+                    - The overdue fine stays
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Book marked as found"),
+            @ApiResponse(responseCode = "400", description = "Loan is not lost, damage charge missing or invalid, or an online payment for the replacement charge is in progress"),
+            @ApiResponse(responseCode = "403", description = "Administrator access required"),
+            @ApiResponse(responseCode = "404", description = "Book loan not found")
+    })
+    @PatchMapping("/{loanId}/found")
+    public ResponseEntity<SuccessResponse<BookLoanResponse>> markAsFound(
+            @Parameter(description = "ID of the lost loan", example = "1")
+            @PathVariable Long loanId,
+            @Valid @RequestBody(required = false) FoundBookRequest request) {
+
+        BookLoanResponse resData = bookLoanService.markAsFound(loanId, request);
+
+        return ResponseEntity.ok(
+                new SuccessResponse<>(
+                        true,
+                        "Book marked as found",
                         resData,
                         LocalDateTime.now(),
                         HttpStatus.OK.value()

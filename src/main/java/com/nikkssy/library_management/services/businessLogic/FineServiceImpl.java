@@ -1,11 +1,18 @@
 package com.nikkssy.library_management.services.businessLogic;
 
+import com.nikkssy.library_management.config.library.LibraryProperties;
 import com.nikkssy.library_management.dto.commonRes.PageResponse;
+import com.nikkssy.library_management.dto.fine.response.FineHistoryResponse;
+import com.nikkssy.library_management.dto.fine.response.FinePolicyResponse;
 import com.nikkssy.library_management.dto.fine.response.FineResponse;
 import com.nikkssy.library_management.dto.fine.response.FineSummaryResponse;
+import com.nikkssy.library_management.dto.refund.response.RefundResponse;
 import com.nikkssy.library_management.entity.BookLoan;
 import com.nikkssy.library_management.entity.Fine;
+import com.nikkssy.library_management.entity.FinePayment;
 import com.nikkssy.library_management.entity.Payment;
+import com.nikkssy.library_management.entity.PaymentRefund;
+import com.nikkssy.library_management.entity.Users;
 import com.nikkssy.library_management.entity.enums.FineSettlementSource;
 import com.nikkssy.library_management.entity.enums.FineStatus;
 import com.nikkssy.library_management.entity.enums.FineType;
@@ -14,9 +21,15 @@ import com.nikkssy.library_management.exception.ForbiddenException;
 import com.nikkssy.library_management.exception.NotFoundException;
 import com.nikkssy.library_management.exception.ValidationException;
 import com.nikkssy.library_management.mapper.FineMapper;
+import com.nikkssy.library_management.mapper.RefundMapper;
+import com.nikkssy.library_management.repository.FinePaymentRepository;
 import com.nikkssy.library_management.repository.FineRepository;
+import com.nikkssy.library_management.repository.PaymentRefundRepository;
 import com.nikkssy.library_management.repository.UserRepository;
+import com.nikkssy.library_management.services.helper.fines.OverdueFineCalculator;
+import com.nikkssy.library_management.services.helper.fines.OverdueFineCalculator.OverdueFine;
 import com.nikkssy.library_management.services.impl.FineService;
+import com.nikkssy.library_management.services.impl.RefundService;
 import com.nikkssy.library_management.services.impl.auth.AuthService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,22 +40,20 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class FineServiceImpl implements FineService {
-
-    // Fine policy (INR)
-    private static final BigDecimal FINE_PER_DAY = new BigDecimal("5.00");
-    private static final BigDecimal MAX_OVERDUE_FINE = new BigDecimal("500.00");
-    private static final long SECONDS_PER_DAY = 86_400L;
 
     private static final Set<String> ALLOWED_SORT_FIELDS =
             Set.of("id", "type", "amount", "status", "settledDate", "createdAt");
@@ -51,6 +62,12 @@ public class FineServiceImpl implements FineService {
     private final FineMapper fineMapper;
     private final UserRepository userRepository;
     private final AuthService authService;
+    private final FinePaymentRepository finePaymentRepository;
+    private final PaymentRefundRepository refundRepository;
+    private final RefundMapper refundMapper;
+    private final RefundService refundService;
+    private final OverdueFineCalculator overdueFineCalculator;
+    private final LibraryProperties properties;
 
 
     // =========================================
@@ -61,18 +78,15 @@ public class FineServiceImpl implements FineService {
     @Transactional
     public void recordOverdueFine(BookLoan loan, Instant until) {
 
-        long lateDays = calculateLateDays(loan.getDueDate(), until);
-        if (lateDays == 0) {
+        OverdueFine late = overdueFineCalculator.calculate(loan.getDueDate(), until);
+        if (late.lateDays() == 0) {
             return;
         }
 
-        BigDecimal uncapped = FINE_PER_DAY.multiply(BigDecimal.valueOf(lateDays));
-        BigDecimal amount = uncapped.min(MAX_OVERDUE_FINE).setScale(2, RoundingMode.HALF_UP);
+        String reason = "Returned/reported " + late.lateDays() + " day(s) late"
+                + (late.capped() ? " (fine capped)" : "");
 
-        String reason = "Returned/reported " + lateDays + " day(s) late"
-                + (uncapped.compareTo(MAX_OVERDUE_FINE) > 0 ? " (fine capped)" : "");
-
-        recordFine(loan, FineType.OVERDUE, amount, reason);
+        recordFine(loan, FineType.OVERDUE, late.amount(), reason);
     }
 
     @Override
@@ -174,37 +188,84 @@ public class FineServiceImpl implements FineService {
     @Override
     @Transactional
     public void attachPayment(List<Fine> fines, Payment payment) {
-        fines.forEach(fine -> fine.setPayment(payment));
-    }
-
-    /** Called once a payment is CONFIRMED. Safe to call twice: only PENDING fines change. */
-    @Override
-    @Transactional
-    public void settleFinesForPayment(Payment payment) {
-
-        List<Fine> fines = fineRepository.findByPaymentIdForUpdate(payment.getId());
-
-        Instant now = Instant.now();
-        int settled = 0;
 
         for (Fine fine : fines) {
 
-            if (fine.getStatus() != FineStatus.PENDING) {
+            // The payment is the sum of what the fines owe, or with a single fine possibly only part of it
+            BigDecimal amount = fines.size() == 1 ? payment.getAmount() : fine.getOutstanding();
+
+            fine.setPayment(payment);
+            finePaymentRepository.save(
+                    new FinePayment(fine, payment, FineSettlementSource.ONLINE_PAYMENT, amount));
+        }
+    }
+
+    /** Called once a payment is CONFIRMED. Safe to call twice: only what is still owed changes. */
+    @Override
+    @Transactional
+    public BigDecimal settleFinesForPayment(Payment payment) {
+
+        List<FinePayment> parts = finePaymentRepository.findByPayment_IdOrderByFine_Id(payment.getId());
+
+        // Reading the id of a lazy fine doesn't load it, so the lock below reads the fines fresh
+        Map<Long, Fine> fines = (parts.isEmpty()
+                ? fineRepository.findByPaymentIdForUpdate(payment.getId())
+                : fineRepository.findAllByIdForUpdate(parts.stream().map(p -> p.getFine().getId()).toList()))
+                .stream()
+                .collect(Collectors.toMap(Fine::getId, Function.identity(), (x, y) -> x, LinkedHashMap::new));
+
+        // An order created before fine_payments existed: it covers each of its fines in full
+        if (parts.isEmpty()) {
+            parts = fines.values().stream()
+                    .map(fine -> finePaymentRepository.save(new FinePayment(
+                            fine, payment, FineSettlementSource.ONLINE_PAYMENT, fine.getAmount())))
+                    .toList();
+        }
+
+        BigDecimal leftOver = payment.getAmount();
+
+        for (FinePayment part : parts) {
+
+            Fine fine = fines.get(part.getFine().getId());
+            BigDecimal applied = part.getAmount().min(fine.getOutstanding());
+
+            if (applied.signum() <= 0) {
                 log.warn("Fine {} was already {} when payment {} was confirmed",
                         fine.getId(), fine.getStatus(), payment.getTransactionId());
                 continue;
             }
 
-            fine.setStatus(FineStatus.PAID);
-            fine.setSettledDate(now);
-            fine.setSettlementSource(FineSettlementSource.ONLINE_PAYMENT);
-            settled++;
+            part.setAppliedAmount(applied);
+            leftOver = leftOver.subtract(applied);
+
+            addPaid(fine, applied, payment, FineSettlementSource.ONLINE_PAYMENT, null);
         }
 
-        if (settled == 0) {
-            log.error("Payment {} confirmed but no pending fines were linked to it",
-                    payment.getTransactionId());
+        return leftOver;
+    }
+
+    /** Adds to what has been paid, and closes the fine once nothing is owed. */
+    private void addPaid(Fine fine, BigDecimal amount, Payment payment, FineSettlementSource source, Users admin) {
+
+        fine.setPaidAmount(fine.getPaidAmount().add(amount));
+
+        if (fine.getOutstanding().signum() > 0) {
+            return;
         }
+
+        // The payment that finished it, which need not be the latest one started
+        if (payment != null) {
+            fine.setPayment(payment);
+        }
+
+        close(fine, FineStatus.PAID, source, admin);
+    }
+
+    private void close(Fine fine, FineStatus status, FineSettlementSource source, Users admin) {
+        fine.setStatus(status);
+        fine.setSettledDate(Instant.now());
+        fine.setSettlementSource(source);
+        fine.setSettledBy(admin);
     }
 
     private boolean hasPaymentInProgress(Fine fine) {
@@ -221,19 +282,89 @@ public class FineServiceImpl implements FineService {
 
     @Override
     @Transactional
-    public FineResponse payFine(Long fineId) {
-        return settle(fineId, FineStatus.PAID);
+    public FineResponse payFine(Long fineId, BigDecimal amount) {
+
+        Fine fine = lockSettleable(fineId);
+
+        BigDecimal owed = fine.getOutstanding();
+        BigDecimal paid = amount == null ? owed : amount.setScale(2, RoundingMode.HALF_UP);
+
+        if (paid.compareTo(owed) > 0) {
+            throw new ValidationException("Only Rs " + owed.toPlainString() + " is still owed on this fine");
+        }
+
+        FinePayment part = new FinePayment(fine, null, FineSettlementSource.ADMIN_DESK, paid);
+        part.setAppliedAmount(paid);
+        finePaymentRepository.save(part);
+
+        addPaid(fine, paid, null, FineSettlementSource.ADMIN_DESK, currentAdmin());
+
+        return fineMapper.toResponse(fine);
     }
 
     @Override
     @Transactional
-    public FineResponse waiveFine(Long fineId) {
-        return settle(fineId, FineStatus.WAIVED);
+    public FineResponse waiveFine(Long fineId, String reason) {
+
+        Fine fine = lockSettleable(fineId);
+        waive(fine, reason.trim());
+
+        return fineMapper.toResponse(fine);
     }
 
-    private FineResponse settle(Long fineId, FineStatus target) {
+    @Override
+    @Transactional
+    public FineResponse refundFine(Long fineId, BigDecimal amount, String reason) {
 
-        // Lock the fine row only. The mapper's lazy loads afterwards cost 2 queries for a single fine.
+        Fine fine = fineRepository.findByIdForUpdate(fineId)
+                .orElseThrow(() -> fineNotFound(fineId));
+
+        if (fine.getStatus() == FineStatus.PENDING) {
+            throw new ValidationException("Only a settled fine can be refunded. Waive this one first");
+        }
+
+        BigDecimal refundable = fine.getRefundable();
+        if (refundable.signum() <= 0) {
+            throw new ValidationException("There is nothing to refund on this fine");
+        }
+
+        BigDecimal refund = amount == null ? refundable : amount.setScale(2, RoundingMode.HALF_UP);
+        if (refund.compareTo(refundable) > 0) {
+            throw new ValidationException("Only Rs " + refundable.toPlainString() + " can be refunded on this fine");
+        }
+
+        refundService.refundFine(fine, refund, reason.trim());
+
+        return fineMapper.toResponse(fine);
+    }
+
+    @Override
+    @Transactional
+    public void reverseLostFine(BookLoan loan, boolean refundPaid) {
+
+        Fine fine = fineRepository.findByLoanAndTypeForUpdate(loan.getId(), FineType.LOST).orElse(null);
+        if (fine == null) {
+            return;
+        }
+
+        if (fine.getStatus() == FineStatus.PENDING) {
+            requireNoPaymentInProgress(fine);
+            waive(fine, "Book found");
+        }
+
+        if (refundPaid && fine.getRefundable().signum() > 0) {
+            refundService.refundFine(fine, fine.getRefundable(), "Book found");
+        }
+    }
+
+    private void waive(Fine fine, String reason) {
+        fine.setWaiverReason(reason);
+        close(fine, FineStatus.WAIVED, FineSettlementSource.ADMIN_WAIVER, currentAdmin());
+    }
+
+    /** Locks the fine row only. The mapper's lazy loads afterwards cost a few queries for a single fine. */
+    private Fine lockSettleable(Long fineId) {
+
         Fine fine = fineRepository.findByIdForUpdate(fineId)
                 .orElseThrow(() -> fineNotFound(fineId));
 
@@ -241,18 +372,20 @@ public class FineServiceImpl implements FineService {
             throw new ValidationException("Fine is not pending. Current status: " + fine.getStatus());
         }
 
+        requireNoPaymentInProgress(fine);
+
+        return fine;
+    }
+
+    private void requireNoPaymentInProgress(Fine fine) {
         if (hasPaymentInProgress(fine)) {
             throw new ValidationException(
                     "An online payment is in progress for this fine. Wait for it to finish or expire");
         }
+    }
 
-        fine.setStatus(target);
-        fine.setSettledDate(Instant.now());
-        fine.setSettlementSource(target == FineStatus.WAIVED
-                ? FineSettlementSource.ADMIN_WAIVER
-                : FineSettlementSource.ADMIN_DESK);
-
-        return fineMapper.toResponse(fine);
+    private Users currentAdmin() {
+        return userRepository.getReferenceById(authService.getCurrentUser().id());
     }
 
 
@@ -271,7 +404,51 @@ public class FineServiceImpl implements FineService {
     public PageResponse<FineResponse> getMyFines(FineStatus status, Pageable pageable) {
         validateSort(pageable);
         Long userId = authService.getCurrentUser().id();
-        return toPageResponse(fineRepository.findByUser(userId, status, pageable));
+        return PageResponse.from(
+                fineRepository.findByUser(userId, status, pageable).map(fineMapper::toMemberResponse));
+    }
+
+    @Override
+    public FineHistoryResponse getMyFineHistory(Long fineId) {
+
+        Fine fine = fineRepository.findById(fineId)
+                .orElseThrow(() -> fineNotFound(fineId));
+
+        if (!Objects.equals(fine.getUser().getId(), authService.getCurrentUser().id())) {
+            throw new ForbiddenException("You are not authorized to view this fine");
+        }
+
+        return buildHistory(fineId, refundMapper::toMemberResponse);
+    }
+
+    @Override
+    public FineHistoryResponse getFineHistory(Long fineId) {
+
+        if (!fineRepository.existsById(fineId)) {
+            throw fineNotFound(fineId);
+        }
+
+        return buildHistory(fineId, refundMapper::toResponse);
+    }
+
+    private FineHistoryResponse buildHistory(Long fineId, Function<PaymentRefund, RefundResponse> toRefund) {
+        return new FineHistoryResponse(
+                finePaymentRepository.findByFine_IdOrderByIdDesc(fineId).stream()
+                        .map(fineMapper::toPaymentResponse).toList(),
+                refundRepository.findByFine_IdOrderByIdDesc(fineId).stream()
+                        .map(toRefund).toList()
+        );
+    }
+
+    @Override
+    public FinePolicyResponse getPolicy() {
+        return new FinePolicyResponse(
+                properties.fines().perDay(),
+                properties.fines().maxOverdue(),
+                properties.loans().renewalExtensionDays(),
+                properties.loans().maxRenewals(),
+                properties.payments().pendingTimeout().toMinutes()
+        );
     }
 
     @Override
@@ -319,17 +496,6 @@ public class FineServiceImpl implements FineService {
     private FineSummaryResponse buildSummary(Long userId) {
         long count = fineRepository.countByUser_IdAndStatus(userId, FineStatus.PENDING);
         return new FineSummaryResponse(getPendingTotal(userId), count, count > 0);
-    }
-
-    /** Started days late (any part of a day counts as a full day). Zero when on time. */
-    private long calculateLateDays(Instant dueDate, Instant until) {
-
-        if (dueDate == null || !until.isAfter(dueDate)) {
-            return 0;
-        }
-
-        long seconds = Duration.between(dueDate, until).getSeconds();
-        return (seconds + SECONDS_PER_DAY - 1) / SECONDS_PER_DAY;
     }
 
     private PageResponse<FineResponse> toPageResponse(Page<Fine> page) {

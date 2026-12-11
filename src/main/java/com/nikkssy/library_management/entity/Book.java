@@ -45,7 +45,7 @@ import java.time.LocalDate;
 )
 @Check(
         name = "chk_book_total_copies",
-        constraints = "total_copies >= 1"
+        constraints = "total_copies >= 0"
 )
 @Check(
         name = "chk_book_available_non_negative",
@@ -114,7 +114,8 @@ public class Book extends BaseEntity {
     private String description;
 
     @NotNull(message = "Total copies are required")
-    @Min(value = 1, message = "Total copies must be at least 1")
+    // 0 once every copy has been lost or damaged. New books still need at least 1 (CreateBookRequest).
+    @Min(value = 0, message = "Total copies cannot be negative")
     @Column(name = "total_copies", nullable = false)
     private Integer totalCopies;
 

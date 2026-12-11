@@ -1,6 +1,7 @@
 package com.nikkssy.library_management.dto.bookLoan.request;
 
 import com.nikkssy.library_management.entity.enums.BookLoanType;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
@@ -13,7 +14,7 @@ public record CreateBookLoanRequest(
         @Positive(message = "Book ID must be positive")
         Long bookId,
 
-        @NotNull(message = "Loan type is required")
+        @Schema(description = "Ignored: a new loan is always a CHECKOUT", deprecated = true)
         BookLoanType type,
 
         @NotNull(message = "Requested duration is required")

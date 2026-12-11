@@ -23,7 +23,23 @@ public final class BookLoanSpecifications {
                 bookId == null ? null : cb.equal(root.get("book").get("id"), bookId);
     }
 
+    /**
+     * LoanScheduler stores OVERDUE a few minutes after a loan goes late. Until then the due date
+     * decides, so CHECKED_OUT and OVERDUE are always exact and never list the same loan twice.
+     */
     public static Specification<BookLoan> hasStatus(BookLoanStatus status) {
+
+        if (status == BookLoanStatus.OVERDUE) {
+            return overdue();
+        }
+
+        if (status == BookLoanStatus.CHECKED_OUT) {
+            return (root, query, cb) -> cb.and(
+                    cb.equal(root.get("status"), status),
+                    cb.greaterThanOrEqualTo(root.<Instant>get("dueDate"), Instant.now())
+            );
+        }
+
         return (root, query, cb) ->
                 status == null ? null : cb.equal(root.get("status"), status);
     }

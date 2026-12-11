@@ -40,7 +40,7 @@ public record UpdateBookRequest(
         @Size(min = 10, max = 2000, message = "Description must be between 10 and 2000 characters")
         String description,
 
-        @Min(value = 1, message = "Total copies must be at least 1")
+        @Min(value = 0, message = "Total copies cannot be negative")
         Integer totalCopies,
 
         @Min(value = 0, message = "Available copies cannot be negative")

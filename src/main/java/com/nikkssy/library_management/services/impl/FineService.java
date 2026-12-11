@@ -1,6 +1,8 @@
 package com.nikkssy.library_management.services.impl;
 
 import com.nikkssy.library_management.dto.commonRes.PageResponse;
+import com.nikkssy.library_management.dto.fine.response.FineHistoryResponse;
+import com.nikkssy.library_management.dto.fine.response.FinePolicyResponse;
 import com.nikkssy.library_management.dto.fine.response.FineResponse;
 import com.nikkssy.library_management.dto.fine.response.FineSummaryResponse;
 import com.nikkssy.library_management.entity.BookLoan;
@@ -31,17 +33,30 @@ public interface FineService {
     /** Locks and validates the fines a member wants to pay online. */
     List<Fine> lockPayableFines(Long userId, List<Long> fineIds, boolean payAllPending);
 
-    /** Links the fines to the newly created payment. */
+    /** Links the fines to the newly created payment. With one fine, the payment may cover only part of it. */
     void attachPayment(List<Fine> fines, Payment payment);
 
-    /** Marks the fines linked to a CONFIRMED payment as PAID. Safe to call twice. */
-    void settleFinesForPayment(Payment payment);
+    /**
+     * Puts a CONFIRMED payment towards the fines linked to it. Safe to call twice.
+     * Returns what is left over because a fine was settled some other way in the meantime; the
+     * caller sends that back.
+     */
+    BigDecimal settleFinesForPayment(Payment payment);
+
+    // ---------- internal: called by BookLoanServiceImpl (a lost book was found) ----------
+
+    /** Waives what is unpaid of the replacement charge and, if asked, returns what was paid. */
+    void reverseLostFine(BookLoan loan, boolean refundPaid);
 
     // ---------- member ----------
 
     PageResponse<FineResponse> getMyFines(FineStatus status, Pageable pageable);
 
     FineSummaryResponse getMyFineSummary();
+
+    FineHistoryResponse getMyFineHistory(Long fineId);
+
+    FinePolicyResponse getPolicy();
 
     // ---------- admin ----------
 
@@ -55,7 +70,13 @@ public interface FineService {
 
     List<FineResponse> getLoanFines(Long loanId);
 
-    FineResponse payFine(Long fineId);
+    FineHistoryResponse getFineHistory(Long fineId);
 
-    FineResponse waiveFine(Long fineId);
+    /** Records money taken at the desk. A null amount pays everything still owed. */
+    FineResponse payFine(Long fineId, BigDecimal amount);
+
+    FineResponse waiveFine(Long fineId, String reason);
+
+    /** Returns money to the member. A null amount returns everything they paid. */
+    FineResponse refundFine(Long fineId, BigDecimal amount, String reason);
 }

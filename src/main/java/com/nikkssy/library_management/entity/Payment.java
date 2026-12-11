@@ -5,6 +5,7 @@ import com.nikkssy.library_management.entity.enums.PaymentGateways;
 import com.nikkssy.library_management.entity.enums.PaymentStatus;
 import com.nikkssy.library_management.entity.enums.PaymentType;
 import jakarta.persistence.*;
+import org.hibernate.annotations.ColumnDefault;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
@@ -84,6 +85,11 @@ public class Payment extends BaseEntity {
     @Size(max = 1000, message = "Failure reason cannot exceed 1000 characters")
     @Column(name = "failure_reason", length = 1000)
     private String failureReason;
+
+    /** Total of the refunds asked for, whether or not the gateway has sent them yet. */
+    @Column(name = "refunded_amount", nullable = false, precision = 12, scale = 2)
+    @ColumnDefault("0")
+    private BigDecimal refundedAmount = BigDecimal.ZERO;
 
     private Instant initiatedPaymentAt;
 

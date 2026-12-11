@@ -6,12 +6,19 @@ import com.nikkssy.library_management.entity.Book;
 import com.nikkssy.library_management.entity.BookLoan;
 import com.nikkssy.library_management.entity.Users;
 import com.nikkssy.library_management.entity.enums.BookLoanStatus;
+import com.nikkssy.library_management.entity.enums.BookLoanType;
+import com.nikkssy.library_management.services.helper.fines.OverdueFineCalculator;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Component
+@RequiredArgsConstructor
 public class BookLoanMapper {
+
+    private final OverdueFineCalculator overdueFineCalculator;
 
 
     public BookLoan toEntity(
@@ -27,7 +34,7 @@ public class BookLoanMapper {
 
         loan.setUser(user);
         loan.setBook(book);
-        loan.setType(request.type());
+        loan.setType(BookLoanType.CHECKOUT);
         loan.setStatus(status);
 
         loan.setCheckoutDate(checkoutDate);
@@ -68,9 +75,16 @@ public class BookLoanMapper {
 
                 loan.isOverdue(),
                 loan.getOverdueDays(),
+                estimatedFine(loan),
 
                 loan.getCreatedAt(),
                 loan.getUpdatedAt()
         );
+    }
+
+    private BigDecimal estimatedFine(BookLoan loan) {
+        return loan.isOverdue()
+                ? overdueFineCalculator.calculate(loan.getDueDate(), Instant.now()).amount()
+                : BigDecimal.ZERO.setScale(2);
     }
 }

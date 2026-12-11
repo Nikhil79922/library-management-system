@@ -55,7 +55,8 @@ public class PaymentMapper {
 
     /**
      * Builds a PENDING payment for one or more fines.
-     * The amount is the server-side sum of the fines, never a client value.
+     * The amount is the sum of what the fines owe, or the checked part of a single one
+     * (see PaymentServiceImpl.createFinePaymentOrder).
      * There is no subscription on a fine payment.
      */
     public Payment toFinePaymentEntity(
@@ -99,6 +100,7 @@ public class PaymentMapper {
                 payment.getPaymentGateway(),
                 payment.getPaymentStatus(),
                 payment.getAmount(),
+                payment.getRefundedAmount(),
                 payment.getCurrency(),
                 payment.getTransactionId(),
                 payment.getGatewayPaymentId(),
@@ -149,7 +151,8 @@ public class PaymentMapper {
                 payment.getGatewayPaymentId(),
                 payment.getPaymentStatus(),
                 payment.getAmount(),
-                payment.getCurrency()
+                payment.getCurrency(),
+                payment.getRefundedAmount()
         );
     }
 }

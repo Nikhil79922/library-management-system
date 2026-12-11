@@ -1,8 +1,11 @@
 package com.nikkssy.library_management.services.businessLogic.payment;
 
+import com.nikkssy.library_management.config.library.LibraryProperties;
 import com.nikkssy.library_management.dto.users.UserResponse;
 import com.nikkssy.library_management.dto.commonRes.PageResponse;
 import com.nikkssy.library_management.dto.fine.request.CreateFinePaymentRequest;
+import com.nikkssy.library_management.dto.payment.PaymentPage;
+import com.nikkssy.library_management.dto.payment.StalePayment;
 import com.nikkssy.library_management.dto.payment.request.CreatePaymentRequest;
 import com.nikkssy.library_management.dto.payment.request.PaymentVerifyRequest;
 import com.nikkssy.library_management.dto.payment.response.PaymentLinkResponse;
@@ -27,6 +30,7 @@ import com.nikkssy.library_management.services.businessLogic.payment.resolver.Pa
 import com.nikkssy.library_management.services.businessLogic.payment.strategy.PaymentStrategy;
 import com.nikkssy.library_management.services.impl.FineService;
 import com.nikkssy.library_management.services.impl.PaymentService;
+import com.nikkssy.library_management.services.impl.RefundService;
 import com.nikkssy.library_management.services.impl.auth.AuthService;
 import com.razorpay.RazorpayException;
 import com.razorpay.Utils;
@@ -39,6 +43,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -46,7 +51,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -65,6 +69,8 @@ public class PaymentServiceImpl implements PaymentService {
     private final AuthService  authService;
     private final StripeClient stripeClient;
     private final FineService fineService;
+    private final RefundService refundService;
+    private final LibraryProperties properties;
 
     @Value("${razorpay.webhook.secret}")
     private String razorpayWebhookSecret;
@@ -117,6 +123,15 @@ public class PaymentServiceImpl implements PaymentService {
             throw new ValidationException("Subscription is already active");
         }
 
+        // Neither could start, so the money would only be sent straight back
+        if (subscription.getCancelledAt() != null) {
+            throw new ValidationException("This subscription was cancelled. Please subscribe again");
+        }
+
+        if (subscriptionRepository.existsByUser_IdAndActiveTrue(currDetails.id())) {
+            throw new ValidationException("You already have an active subscription");
+        }
+
         PaymentStrategy paymentStrategy = paymentStrategyResolver.resolve(
                 createPaymentRequest.paymentGateway()
         );
@@ -138,7 +153,8 @@ public class PaymentServiceImpl implements PaymentService {
 
     /**
      * Creates a gateway order for the member's pending fines.
-     * The amount is always the sum of the fines in the database, never a client value.
+     * The amount is what the fines in the database still owe. A member may ask to pay less than
+     * that on a single fine, never more.
      * Fines are marked PAID later by handlePaymentStatus() once the payment is confirmed.
      */
     @Override
@@ -165,10 +181,14 @@ public class PaymentServiceImpl implements PaymentService {
                 Boolean.TRUE.equals(request.payAllPending())
         );
 
-        BigDecimal totalAmount = fines.stream()
-                .map(Fine::getAmount)
+        BigDecimal owed = fines.stream()
+                .map(Fine::getOutstanding)
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
                 .setScale(2);
+
+        BigDecimal totalAmount = request.amount() == null
+                ? owed
+                : partPayment(request.amount().setScale(2), owed, fines.size());
 
         PaymentStrategy paymentStrategy = paymentStrategyResolver.resolve(
                 request.paymentGateway()
@@ -189,6 +209,27 @@ public class PaymentServiceImpl implements PaymentService {
                 paymentStrategy.createPayment(savedPayment);
 
         return paymentMapper.toOrderResponse(savedPayment, paymentLink);
+    }
+
+
+    private BigDecimal partPayment(BigDecimal amount, BigDecimal owed, int fineCount) {
+
+        if (fineCount != 1) {
+            throw new ValidationException("Choose a single fine to pay only part of it");
+        }
+
+        BigDecimal remaining = owed.subtract(amount);
+
+        if (remaining.signum() < 0) {
+            throw new ValidationException("Only Rs " + owed.toPlainString() + " is owed on this fine");
+        }
+
+        // The gateways don't take less than Rs 1, so a smaller rest could never be paid online
+        if (remaining.signum() > 0 && remaining.compareTo(BigDecimal.ONE) < 0) {
+            throw new ValidationException("Leave at least Rs 1 to pay, or pay the whole fine");
+        }
+
+        return amount;
     }
 
 
@@ -240,8 +281,6 @@ public class PaymentServiceImpl implements PaymentService {
                 null
         );
 
-        // handlePaymentStatus() silently ignores payments that are no longer
-        // PENDING/PROCESSING (cancelled, expired, failed). Do not report success then.
         if (payment.getPaymentStatus() != PaymentStatus.CONFIRMED) {
             throw new ValidationException(
                     "Payment cannot be confirmed. Current status: "
@@ -729,9 +768,12 @@ public class PaymentServiceImpl implements PaymentService {
             return;
         }
 
-        // 2. Only PENDING and PROCESSING payments can transition
-        if (payment.getPaymentStatus() != PaymentStatus.PENDING
-                && payment.getPaymentStatus() != PaymentStatus.PROCESSING) {
+        // 2. Only PENDING and PROCESSING payments can transition. The exception is money arriving for
+        //    a payment we had already given up on: the member paid, so it has to be used or sent back
+        boolean open = payment.getPaymentStatus() == PaymentStatus.PENDING
+                || payment.getPaymentStatus() == PaymentStatus.PROCESSING;
+
+        if (!open && targetStatus != PaymentStatus.CONFIRMED) {
 
             log.info(
                     "Ignoring payment status update. transactionId={}, currentStatus={}, requestedStatus={}",
@@ -775,23 +817,31 @@ public class PaymentServiceImpl implements PaymentService {
                 );
             }
 
+            if (!open) {
+                log.warn(
+                        "Payment confirmed after it was {}. transactionId={}",
+                        payment.getPaymentStatus(),
+                        payment.getTransactionId()
+                );
+            }
+
             // 4. Update gateway payment details
             payment.setGatewayPaymentId(gatewayPaymentId);
             payment.setCompletedPaymentAt(Instant.now());
 
             // 5. Activate associated subscription (membership payments only)
-            Subscription subscription = payment.getSubscription();
-
-            if (subscription != null) {
-
-                subscription.setPaymentStatus(PaymentStatus.CONFIRMED);
-
-                subscription.activate();
+            if (payment.getSubscription() != null) {
+                activateOrRefund(payment);
             }
 
             // 5b. Settle the fines covered by this payment (fine payments only)
             if (payment.getPaymentType() == PaymentType.FINE) {
-                fineService.settleFinesForPayment(payment);
+
+                BigDecimal leftOver = fineService.settleFinesForPayment(payment);
+
+                if (leftOver.signum() > 0) {
+                    refundService.refundPayment(payment, leftOver, "Fine was already settled");
+                }
             }
         }
 
@@ -801,7 +851,7 @@ public class PaymentServiceImpl implements PaymentService {
 
         // Keep the subscription's status in sync so the user is not blocked from retrying
         if (targetStatus != PaymentStatus.CONFIRMED && payment.getSubscription() != null) {
-            payment.getSubscription().setPaymentStatus(targetStatus);
+            syncSubscription(payment.getSubscription().getId(), targetStatus);
         }
 
         log.info(
@@ -812,26 +862,113 @@ public class PaymentServiceImpl implements PaymentService {
         );
     }
 
+    /** A subscription that another payment has already paid for keeps its status, whatever becomes of this one. */
+    private void syncSubscription(Long subscriptionId, PaymentStatus status) {
 
-    private static final String STALE_REASON = "Payment not completed within 30 minutes";
+        Subscription subscription = subscriptionRepository.findByIdForUpdate(subscriptionId).orElseThrow();
+
+        if (!subscription.isActive() && subscription.getPaymentStatus() != PaymentStatus.CONFIRMED) {
+            subscription.setPaymentStatus(status);
+        }
+    }
+
+    /** A member can have one active membership, so money for one that can't start is sent back. */
+    private void activateOrRefund(Payment payment) {
+
+        // Locked, because another payment for the same subscription may be confirming right now
+        Subscription subscription = subscriptionRepository
+                .findByIdForUpdate(payment.getSubscription().getId())
+                .orElseThrow();
+
+        boolean canStart = !subscription.isActive()
+                && subscription.getCancelledAt() == null
+                && !subscriptionRepository.existsByUser_IdAndActiveTrue(payment.getUser().getId());
+
+        if (canStart) {
+            subscription.setPaymentStatus(PaymentStatus.CONFIRMED);
+            subscription.activate();
+            return;
+        }
+
+        refundService.refundPayment(payment, payment.getAmount(),
+                subscription.isActive() ? "Membership was already paid for" : "Membership could not be started");
+
+        // Left in progress it would stop the member from subscribing again
+        if (subscription.getPaymentStatus() == PaymentStatus.PENDING
+                || subscription.getPaymentStatus() == PaymentStatus.PROCESSING) {
+            subscription.setPaymentStatus(PaymentStatus.CANCELLED);
+        }
+    }
+
+
+    private static final String STALE_REASON = "Payment was not completed in time";
+
+    /** A PROCESSING payment is one the member did complete but the bank hasn't settled yet, so it gets longer. */
+    @Override
+    @Transactional(readOnly = true)
+    public List<StalePayment> findStalePayments(Long afterId, int limit) {
+
+        Instant now = Instant.now();
+
+        return paymentRepository.findStale(
+                afterId,
+                now.minus(properties.payments().pendingTimeout()),
+                now.minus(properties.payments().processingTimeout()),
+                Limit.of(limit)
+        );
+    }
 
     @Override
     @Transactional
-    public int cancelStalePayments() {
+    public void confirmStalePayment(Long paymentId, PaymentPage page) {
 
-        Instant cutoff = Instant.now().minus(Duration.ofMinutes(30));
-
-        int cancelled = paymentRepository.cancelStalePayments(
-                PaymentStatus.PENDING, PaymentStatus.CANCELLED, STALE_REASON, cutoff);
-
-        if (cancelled > 0) {
-            subscriptionRepository.syncCancelledSubscriptions(
-                    PaymentStatus.PENDING, PaymentStatus.CANCELLED, STALE_REASON);
-        }
-
-        return cancelled;
+        handlePaymentStatus(
+                paymentRepository.findByIdForUpdate(paymentId).orElseThrow(),
+                PaymentStatus.CONFIRMED,
+                page.gatewayPaymentId(),
+                page.amount(),
+                page.currency(),
+                null
+        );
     }
 
+    @Override
+    @Transactional
+    public void markPaymentProcessing(Long paymentId) {
+
+        handlePaymentStatus(
+                paymentRepository.findByIdForUpdate(paymentId).orElseThrow(),
+                PaymentStatus.PROCESSING,
+                null,
+                null,
+                null,
+                null
+        );
+    }
+
+    /** Releases the fines or the membership the payment was holding. */
+    @Override
+    @Transactional
+    public boolean cancelStalePayment(Long paymentId, PaymentStatus status) {
+
+        List<Long> ids = List.of(paymentId);
+
+        if (paymentRepository.cancelStalePayments(ids, status, PaymentStatus.CANCELLED, STALE_REASON) == 0) {
+            return false;
+        }
+
+        subscriptionRepository.syncCancelledSubscriptions(ids, status, PaymentStatus.CANCELLED);
+        return true;
+    }
+
+    @Override
+    @Transactional
+    public int cancelAbandonedSubscriptions() {
+
+        Instant now = Instant.now();
+
+        return subscriptionRepository.cancelAbandoned(now.minus(properties.payments().pendingTimeout()), now);
+    }
 
 
     private Payment findPaymentByLinkId(

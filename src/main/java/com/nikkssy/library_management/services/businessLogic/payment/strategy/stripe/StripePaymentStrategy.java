@@ -1,6 +1,9 @@
 
 package com.nikkssy.library_management.services.businessLogic.payment.strategy.stripe;
 
+import com.nikkssy.library_management.dto.payment.GatewayRefund;
+import com.nikkssy.library_management.dto.payment.PaymentPage;
+import com.nikkssy.library_management.dto.payment.RefundCommand;
 import com.nikkssy.library_management.dto.payment.request.PaymentVerifyRequest;
 import com.nikkssy.library_management.dto.payment.response.PaymentLinkResponse;
 import com.nikkssy.library_management.dto.payment.response.PaymentVerificationResult;
@@ -10,8 +13,12 @@ import com.nikkssy.library_management.entity.enums.PaymentStatus;
 import com.nikkssy.library_management.mapper.PaymentMapper;
 import com.nikkssy.library_management.services.businessLogic.payment.strategy.PaymentStrategy;
 import com.stripe.StripeClient;
+import com.stripe.exception.InvalidRequestException;
 import com.stripe.exception.StripeException;
+import com.stripe.model.Refund;
 import com.stripe.model.checkout.Session;
+import com.stripe.param.RefundCreateParams;
+import com.stripe.param.RefundListParams;
 import com.stripe.param.checkout.SessionCreateParams;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -336,6 +343,116 @@ public class StripePaymentStrategy implements PaymentStrategy {
                     "Unable to verify Stripe payment",
                     exception
             );
+        }
+    }
+
+    // ---------------------------------------------------------
+    // 4. REFUND
+    // ---------------------------------------------------------
+
+    @Override
+    public GatewayRefund refund(RefundCommand command) {
+
+        String refundId = String.valueOf(command.refundId());
+
+        try {
+            RefundListParams existing = RefundListParams.builder()
+                    .setPaymentIntent(command.gatewayPaymentId())
+                    .setLimit(100L)
+                    .build();
+
+            for (Refund refund : stripeClient.refunds().list(existing).getData()) {
+                if (refund.getMetadata() != null
+                        && refundId.equals(refund.getMetadata().get("refundId"))
+                        && !isFailed(refund)) {
+                    return toGatewayRefund(refund);
+                }
+            }
+
+            return toGatewayRefund(stripeClient.refunds().create(RefundCreateParams.builder()
+                    .setPaymentIntent(command.gatewayPaymentId())
+                    .setAmount(command.amount()
+                            .movePointRight(2)
+                            .setScale(0, RoundingMode.UNNECESSARY)
+                            .longValueExact())
+                    .putMetadata("refundId", refundId)
+                    .build()));
+
+        } catch (StripeException exception) {
+            throw new IllegalStateException("Stripe refund failed", exception);
+        }
+    }
+
+    @Override
+    public GatewayRefund checkRefund(String gatewayRefundId) {
+        try {
+            return toGatewayRefund(stripeClient.refunds().retrieve(gatewayRefundId));
+
+        } catch (StripeException exception) {
+            throw new IllegalStateException("Unable to check Stripe refund", exception);
+        }
+    }
+
+    private GatewayRefund toGatewayRefund(Refund refund) {
+
+        if (isFailed(refund)) {
+            String why = refund.getFailureReason() != null ? refund.getFailureReason() : refund.getStatus();
+            return GatewayRefund.failed(refund.getId(), "Stripe refund " + refund.getId() + ": " + why);
+        }
+
+        return "succeeded".equals(refund.getStatus())
+                ? GatewayRefund.done(refund.getId())
+                : GatewayRefund.onItsWay(refund.getId());
+    }
+
+    private boolean isFailed(Refund refund) {
+        return "failed".equals(refund.getStatus()) || "canceled".equals(refund.getStatus());
+    }
+
+    // ---------------------------------------------------------
+    // 5. LOOK UP AND CLOSE THE PAYMENT PAGE
+    // ---------------------------------------------------------
+
+    @Override
+    public PaymentPage lookUp(String paymentLinkId) {
+        try {
+            Session session = stripeClient.checkout().sessions().retrieve(paymentLinkId);
+
+            if ("paid".equals(session.getPaymentStatus())) {
+                return PaymentPage.paid(
+                        session.getPaymentIntent(),
+                        BigDecimal.valueOf(session.getAmountTotal()).movePointLeft(2),
+                        session.getCurrency()
+                );
+            }
+
+            return PaymentPage.of(switch (session.getStatus()) {
+                case "complete" -> PaymentPage.State.SETTLING;
+                case "expired" -> PaymentPage.State.CLOSED;
+                default -> PaymentPage.State.OPEN;
+            });
+
+        } catch (InvalidRequestException exception) {
+
+            // For example a session made with the test keys, looked up with the live ones
+            if ("resource_missing".equals(exception.getCode())) {
+                return PaymentPage.of(PaymentPage.State.CLOSED);
+            }
+
+            throw new IllegalStateException("Unable to look up Stripe Checkout Session", exception);
+
+        } catch (StripeException exception) {
+            throw new IllegalStateException("Unable to look up Stripe Checkout Session", exception);
+        }
+    }
+
+    @Override
+    public void closePayment(String paymentLinkId) {
+        try {
+            stripeClient.checkout().sessions().expire(paymentLinkId);
+
+        } catch (StripeException exception) {
+            throw new IllegalStateException("Unable to expire Stripe Checkout Session", exception);
         }
     }
 }

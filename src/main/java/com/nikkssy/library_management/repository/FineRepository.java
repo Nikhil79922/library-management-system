@@ -19,7 +19,8 @@ import java.util.Optional;
 
 public interface FineRepository extends JpaRepository<Fine, Long> {
 
-    // The graph the FineMapper needs: loan -> book (user id comes from the FK, no join needed)
+    // The graphs the FineMapper needs: loan -> book, the latest payment's status and who settled it
+    // (user id comes from the FK, no join needed)
     String LOAN_AND_BOOK = "bookLoan.book";
 
     // ---------- existence and counts ----------
@@ -38,9 +39,13 @@ public interface FineRepository extends JpaRepository<Fine, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Fine> findByIdForUpdate(@Param("id") Long id);
 
-    @EntityGraph(attributePaths = {"bookLoan", LOAN_AND_BOOK})
+    @EntityGraph(attributePaths = {"bookLoan", LOAN_AND_BOOK, "payment", "settledBy"})
     @Query("select f from Fine f where f.id = :id")
     Optional<Fine> findWithDetailsById(@Param("id") Long id);
+
+    @Query("select f from Fine f where f.bookLoan.id = :loanId and f.type = :type")
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Fine> findByLoanAndTypeForUpdate(@Param("loanId") Long loanId, @Param("type") FineType type);
 
     // ---------- locking queries used by online payment (always ordered by id) ----------
 
@@ -71,10 +76,10 @@ public interface FineRepository extends JpaRepository<Fine, Long> {
 
     // ---------- lists ----------
 
-    @EntityGraph(attributePaths = {"bookLoan", LOAN_AND_BOOK})
+    @EntityGraph(attributePaths = {"bookLoan", LOAN_AND_BOOK, "payment", "settledBy"})
     List<Fine> findByBookLoan_Id(Long loanId);
 
-    @EntityGraph(attributePaths = {"bookLoan", LOAN_AND_BOOK})
+    @EntityGraph(attributePaths = {"bookLoan", LOAN_AND_BOOK, "payment", "settledBy"})
     @Query(value = """
             select f from Fine f
             where (:status is null or f.status = :status)
@@ -85,7 +90,7 @@ public interface FineRepository extends JpaRepository<Fine, Long> {
             """)
     Page<Fine> search(@Param("status") FineStatus status, Pageable pageable);
 
-    @EntityGraph(attributePaths = {"bookLoan", LOAN_AND_BOOK})
+    @EntityGraph(attributePaths = {"bookLoan", LOAN_AND_BOOK, "payment", "settledBy"})
     @Query(value = """
             select f from Fine f
             where f.user.id = :userId
@@ -102,9 +107,9 @@ public interface FineRepository extends JpaRepository<Fine, Long> {
 
     // ---------- totals ----------
 
-    /** Returns null when the user has no pending fines. The service converts that to zero. */
+    /** What is still owed. Returns null when the user has no pending fines; the service converts that to zero. */
     @Query("""
-            select sum(f.amount) from Fine f
+            select sum(f.amount - f.paidAmount) from Fine f
             where f.user.id = :userId
               and f.status = com.nikkssy.library_management.entity.enums.FineStatus.PENDING
             """)

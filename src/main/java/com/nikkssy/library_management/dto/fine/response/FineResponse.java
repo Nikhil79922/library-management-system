@@ -3,6 +3,7 @@ package com.nikkssy.library_management.dto.fine.response;
 import com.nikkssy.library_management.entity.enums.FineSettlementSource;
 import com.nikkssy.library_management.entity.enums.FineStatus;
 import com.nikkssy.library_management.entity.enums.FineType;
+import com.nikkssy.library_management.entity.enums.PaymentStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
@@ -43,6 +44,27 @@ public record FineResponse(
 
         @Schema(description = "Latest online payment attempt for this fine. Null if none", example = "88")
         Long paymentId,
+
+        @Schema(description = "Status of that payment. Null if none", example = "CONFIRMED")
+        PaymentStatus paymentStatus,
+
+        @Schema(description = "Paid so far, in INR", example = "25.00")
+        BigDecimal paidAmount,
+
+        @Schema(description = "Still to pay, in INR. 0 once the fine is paid or waived", example = "50.00")
+        BigDecimal outstandingAmount,
+
+        @Schema(description = "Sent back so far, in INR", example = "0.00")
+        BigDecimal refundedAmount,
+
+        @Schema(description = "Why it was waived. Only admins see this")
+        String waiverReason,
+
+        @Schema(description = "Admin who settled it. Only admins see this")
+        Long settledById,
+
+        @Schema(description = "Name of the admin who settled it. Only admins see this")
+        String settledByName,
 
         @Schema(description = "When the fine was created")
         Instant createdAt

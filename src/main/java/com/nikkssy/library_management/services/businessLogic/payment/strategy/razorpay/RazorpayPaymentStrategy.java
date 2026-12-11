@@ -1,6 +1,9 @@
 
 package com.nikkssy.library_management.services.businessLogic.payment.strategy.razorpay;
 
+import com.nikkssy.library_management.dto.payment.GatewayRefund;
+import com.nikkssy.library_management.dto.payment.PaymentPage;
+import com.nikkssy.library_management.dto.payment.RefundCommand;
 import com.nikkssy.library_management.dto.payment.request.PaymentVerifyRequest;
 import com.nikkssy.library_management.dto.payment.response.PaymentLinkResponse;
 import com.nikkssy.library_management.dto.payment.response.PaymentVerificationResult;
@@ -13,8 +16,10 @@ import com.nikkssy.library_management.services.businessLogic.payment.strategy.Pa
 import com.razorpay.PaymentLink;
 import com.razorpay.RazorpayClient;
 import com.razorpay.RazorpayException;
+import com.razorpay.Refund;
 import com.razorpay.Utils;
 import lombok.extern.slf4j.Slf4j;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -166,13 +171,117 @@ public class RazorpayPaymentStrategy implements PaymentStrategy {
         }
     }
 
-    private PaymentLink createRazorpayLink(Payment payment) {
+    @Override
+    public GatewayRefund refund(RefundCommand command) {
 
-        // This conversion assumes INR (1 INR = 100 paise).
-        long amountInPaise = payment.getAmount()
+        String receipt = "REFUND-" + command.refundId();
+
+        try {
+            for (Refund existing : razorpayClient.payments.fetchAllRefunds(command.gatewayPaymentId())) {
+
+                Object existingReceipt = existing.get("receipt");
+                Object status = existing.get("status");
+
+                if (receipt.equals(existingReceipt) && !"failed".equals(status)) {
+                    return toGatewayRefund(existing);
+                }
+            }
+
+            JSONObject request = new JSONObject();
+            request.put("amount", toPaise(command.amount()));
+            request.put("receipt", receipt);
+
+            return toGatewayRefund(razorpayClient.payments.refund(command.gatewayPaymentId(), request));
+
+        } catch (RazorpayException exception) {
+            throw new IllegalStateException("Razorpay refund failed", exception);
+        }
+    }
+
+    @Override
+    public GatewayRefund checkRefund(String gatewayRefundId) {
+        try {
+            return toGatewayRefund(razorpayClient.refunds.fetch(gatewayRefundId));
+
+        } catch (RazorpayException exception) {
+            throw new IllegalStateException("Unable to check Razorpay refund", exception);
+        }
+    }
+
+    private GatewayRefund toGatewayRefund(Refund refund) {
+
+        String id = refund.get("id");
+        String status = refund.get("status");
+
+        return switch (status) {
+            case "processed" -> GatewayRefund.done(id);
+            case "failed" -> GatewayRefund.failed(id, "Razorpay refund " + id + " failed");
+            default -> GatewayRefund.onItsWay(id);
+        };
+    }
+
+    @Override
+    public PaymentPage lookUp(String paymentLinkId) {
+        try {
+            JSONObject link = razorpayClient.paymentLink.fetch(paymentLinkId).toJson();
+
+            return switch (link.getString("status")) {
+                case "paid" -> PaymentPage.paid(
+                        capturedPaymentId(link),
+                        BigDecimal.valueOf(link.getLong("amount_paid")).movePointLeft(2),
+                        link.getString("currency")
+                );
+                case "expired", "cancelled" -> PaymentPage.of(PaymentPage.State.CLOSED);
+                default -> PaymentPage.of(PaymentPage.State.OPEN);
+            };
+
+        } catch (RazorpayException exception) {
+
+            // For example a link made with the test keys, looked up with the live ones
+            if (String.valueOf(exception.getMessage()).contains("does not exist")) {
+                return PaymentPage.of(PaymentPage.State.CLOSED);
+            }
+
+            throw new IllegalStateException("Unable to look up Razorpay payment link", exception);
+        }
+    }
+
+    private String capturedPaymentId(JSONObject link) {
+
+        JSONArray payments = link.optJSONArray("payments");
+
+        for (int i = 0; payments != null && i < payments.length(); i++) {
+            JSONObject payment = payments.getJSONObject(i);
+
+            if ("captured".equals(payment.optString("status"))) {
+                return payment.getString("payment_id");
+            }
+        }
+
+        throw new IllegalStateException("Razorpay payment link is paid, but has no captured payment");
+    }
+
+    @Override
+    public void closePayment(String paymentLinkId) {
+        try {
+            razorpayClient.paymentLink.cancel(paymentLinkId);
+
+        } catch (RazorpayException exception) {
+            throw new IllegalStateException("Unable to cancel Razorpay payment link", exception);
+        }
+    }
+
+    // This conversion assumes INR (1 INR = 100 paise).
+    private long toPaise(BigDecimal amount) {
+        return amount
                 .movePointRight(2)
                 .setScale(0, RoundingMode.UNNECESSARY)
                 .longValueExact();
+    }
+
+    private PaymentLink createRazorpayLink(Payment payment) {
+
+        long amountInPaise = toPaise(payment.getAmount());
 
         JSONObject customer = new JSONObject();
 

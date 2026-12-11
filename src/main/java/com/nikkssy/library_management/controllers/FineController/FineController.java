@@ -3,6 +3,8 @@ package com.nikkssy.library_management.controllers.FineController;
 import com.nikkssy.library_management.dto.commonRes.PageResponse;
 import com.nikkssy.library_management.dto.commonRes.SuccessResponse;
 import com.nikkssy.library_management.dto.fine.request.CreateFinePaymentRequest;
+import com.nikkssy.library_management.dto.fine.response.FineHistoryResponse;
+import com.nikkssy.library_management.dto.fine.response.FinePolicyResponse;
 import com.nikkssy.library_management.dto.fine.response.FineResponse;
 import com.nikkssy.library_management.dto.fine.response.FineSummaryResponse;
 import com.nikkssy.library_management.dto.payment.response.PaymentOrderResponse;
@@ -106,6 +108,58 @@ public class FineController {
 
 
     @Operation(
+            summary = "Get the payment history of my fine",
+            description = "Returns every payment made or started for one of your fines, and every refund. Newest first."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Fine history retrieved successfully"),
+            @ApiResponse(responseCode = "403", description = "Fine belongs to another user"),
+            @ApiResponse(responseCode = "404", description = "Fine not found")
+    })
+    @GetMapping("/{fineId}/history")
+    public ResponseEntity<SuccessResponse<FineHistoryResponse>> getMyFineHistory(
+            @Parameter(description = "ID of the fine", example = "1")
+            @PathVariable Long fineId) {
+
+        FineHistoryResponse resData = fineService.getMyFineHistory(fineId);
+
+        return ResponseEntity.ok(
+                new SuccessResponse<>(
+                        true,
+                        "Fine history retrieved successfully",
+                        resData,
+                        LocalDateTime.now(),
+                        HttpStatus.OK.value()
+                )
+        );
+    }
+
+
+    @Operation(
+            summary = "Get the loan and fine policy",
+            description = "Returns the late fee, its limit, the renewal rules and how long a payment may stay open."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Policy retrieved successfully")
+    })
+    @GetMapping("/policy")
+    public ResponseEntity<SuccessResponse<FinePolicyResponse>> getPolicy() {
+
+        FinePolicyResponse resData = fineService.getPolicy();
+
+        return ResponseEntity.ok(
+                new SuccessResponse<>(
+                        true,
+                        "Policy retrieved successfully",
+                        resData,
+                        LocalDateTime.now(),
+                        HttpStatus.OK.value()
+                )
+        );
+    }
+
+
+    @Operation(
             summary = "Pay fines online",
             description = """
                     Creates a payment order for your pending fines.
@@ -114,7 +168,8 @@ public class FineController {
                     - Send either `fineIds` or `payAllPending = true`, not both
                     - Every fine must be yours and `PENDING`
                     - A fine with a payment already in progress cannot be paid again
-                    - The amount is calculated by the server from the fines
+                    - The amount is what the fines still owe. With a single fine you may send a smaller `amount`
+                      to pay only part of it; the fine stays `PENDING` until all of it is paid
                     - Complete the payment with the returned link, then call the payment verify endpoint
                       (or wait for the gateway webhook). Fines are marked `PAID` automatically on success
                     - If the payment fails, is cancelled or expires, the fines stay `PENDING` and can be paid again

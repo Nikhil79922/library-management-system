@@ -6,6 +6,7 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -55,6 +56,18 @@ public interface BookLoanRepository extends JpaRepository<BookLoan, Long>,
     long countOverdue(@Param("userId") Long userId,
                       @Param("statuses") List<BookLoanStatus> statuses,
                       @Param("now") Instant now);
+
+    /** Stores OVERDUE on loans that have gone past their due date. Run by LoanScheduler. */
+    @Modifying
+    @Query("""
+            UPDATE BookLoan bl
+               SET bl.status = com.nikkssy.library_management.entity.enums.BookLoanStatus.OVERDUE,
+                   bl.updatedAt = :now
+             WHERE bl.status = com.nikkssy.library_management.entity.enums.BookLoanStatus.CHECKED_OUT
+               AND bl.actualReturnDate IS NULL
+               AND bl.dueDate < :now
+            """)
+    int markOverdue(@Param("now") Instant now);
 
     // Convenience methods (same names the service already uses)
 

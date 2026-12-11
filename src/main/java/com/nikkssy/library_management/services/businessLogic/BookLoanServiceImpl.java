@@ -1,7 +1,9 @@
 package com.nikkssy.library_management.services.businessLogic;
 
+import com.nikkssy.library_management.config.library.LibraryProperties;
 import com.nikkssy.library_management.dto.bookLoan.request.BookLoanSearchSpecification;
 import com.nikkssy.library_management.dto.bookLoan.request.CreateBookLoanRequest;
+import com.nikkssy.library_management.dto.bookLoan.request.FoundBookRequest;
 import com.nikkssy.library_management.dto.bookLoan.request.MarkLostRequest;
 import com.nikkssy.library_management.dto.bookLoan.request.ReturnBookLoanRequest;
 import com.nikkssy.library_management.dto.bookLoan.response.BookLoanResponse;
@@ -12,6 +14,7 @@ import com.nikkssy.library_management.entity.Subscription;
 import com.nikkssy.library_management.entity.Users;
 import com.nikkssy.library_management.entity.enums.BookCondition;
 import com.nikkssy.library_management.entity.enums.BookLoanStatus;
+import com.nikkssy.library_management.entity.enums.BookLoanType;
 import com.nikkssy.library_management.entity.enums.FineType;
 import com.nikkssy.library_management.exception.ForbiddenException;
 import com.nikkssy.library_management.exception.NotFoundException;
@@ -43,8 +46,6 @@ import java.util.Set;
 @Transactional(readOnly = true)
 public class BookLoanServiceImpl implements BookLoanService {
 
-    private static final int MAX_RENEWALS = 2;
-    private static final int RENEWAL_EXTENSION_DAYS = 7;
     private static final int MIN_LOAN_DAYS = 5;
     private static final int MAX_LOAN_DAYS = 50;
     private static final int MAX_NOTES_LENGTH = 1000;
@@ -67,6 +68,7 @@ public class BookLoanServiceImpl implements BookLoanService {
     private final SubscriptionRepository subscriptionRepository;
     private final AuthService authService;
     private final FineService fineService;
+    private final LibraryProperties properties;
 
 
     // =========================================
@@ -138,7 +140,7 @@ public class BookLoanServiceImpl implements BookLoanService {
                 bookDetails,
                 checkoutDate,
                 dueDate,
-                MAX_RENEWALS,
+                properties.loans().maxRenewals(),
                 BookLoanStatus.CHECKED_OUT
         );
 
@@ -157,7 +159,7 @@ public class BookLoanServiceImpl implements BookLoanService {
     /**
      * Admin marks a loan as returned. The request body is optional.
      * GOOD    -> RETURNED, copy goes back to stock.
-     * DAMAGED -> DAMAGED, copy is NOT restocked, a DAMAGE fine is recorded.
+     * DAMAGED -> DAMAGED, the copy comes off the book's total, a DAMAGE fine is recorded.
      * In both cases an OVERDUE fine is recorded when the book is late.
      */
     @Override
@@ -175,34 +177,19 @@ public class BookLoanServiceImpl implements BookLoanService {
 
         if (condition == BookCondition.DAMAGED) {
 
-            BigDecimal damageCharge = request.damageFine();
-            if (damageCharge == null || damageCharge.signum() <= 0) {
-                throw new ValidationException(
-                        "A damage charge greater than 0 is required for a damaged book");
-            }
-
-            loan.setStatus(BookLoanStatus.DAMAGED);   // copy is NOT restocked
-            fineService.recordFine(
-                    loan,
-                    FineType.DAMAGE,
-                    damageCharge,
-                    hasText(request.notes()) ? request.notes().trim() : "Book returned damaged"
-            );
+            recordDamage(loan, request.damageFine(), request.notes(), "Book returned damaged");
+            writeOffCopy(loan);
 
         } else {
 
-            // A damage charge makes no sense on a good return, so reject it
-            // instead of silently ignoring it
-            if (request != null && request.damageFine() != null) {
-                throw new ValidationException(
-                        "Damage charge is only allowed when the book condition is DAMAGED");
-            }
+            rejectDamageCharge(request == null ? null : request.damageFine());
 
             Book book = getBookByIdForUpdate(loan.getBook().getId());
             book.setAvailableCopies(book.getAvailableCopies() + 1);
             loan.setStatus(BookLoanStatus.RETURNED);
         }
 
+        loan.setType(BookLoanType.RETURN);
         loan.setActualReturnDate(now);
         fineService.recordOverdueFine(loan, now);
 
@@ -218,7 +205,7 @@ public class BookLoanServiceImpl implements BookLoanService {
     // LOST
     // =========================================
 
-    /** Admin reports a loan as lost. The copy is NOT restocked. */
+    /** Admin reports a loan as lost. The copy comes off the book's total. */
     @Override
     @Transactional
     public BookLoanResponse markAsLost(Long loanId, MarkLostRequest request) {
@@ -243,9 +230,59 @@ public class BookLoanServiceImpl implements BookLoanService {
                 hasText(request.notes()) ? request.notes().trim() : "Book reported lost"
         );
 
-        loan.setStatus(BookLoanStatus.LOST);          // copy is NOT restocked
+        loan.setStatus(BookLoanStatus.LOST);
+        writeOffCopy(loan);
 
         appendNotes(loan, "Lost", request.notes());
+
+        return bookLoanMapper.toResponse(loan);
+    }
+
+
+    // =========================================
+    // FOUND (a lost book turned up)
+    // =========================================
+
+    /**
+     * Reverses a lost report. The replacement charge is waived, and what was paid of it can be returned.
+     * The overdue fine stays: the book really was late.
+     * GOOD    -> RETURNED, the copy goes back to stock.
+     * DAMAGED -> DAMAGED, the copy stays written off, a DAMAGE fine is recorded.
+     */
+    @Override
+    @Transactional
+    public BookLoanResponse markAsFound(Long loanId, FoundBookRequest request) {
+
+        BookLoan loan = getLoanByIdForUpdate(loanId);
+
+        if (loan.getStatus() != BookLoanStatus.LOST) {
+            throw new ValidationException(
+                    "Only a lost book can be marked as found. Current status: " + loan.getStatus());
+        }
+
+        BookCondition condition = (request == null || request.condition() == null)
+                ? BookCondition.GOOD
+                : request.condition();
+
+        if (condition == BookCondition.DAMAGED) {
+
+            recordDamage(loan, request.damageFine(), request.notes(), "Lost book found damaged");
+
+        } else {
+
+            rejectDamageCharge(request == null ? null : request.damageFine());
+            restoreCopy(loan);
+            loan.setStatus(BookLoanStatus.RETURNED);
+        }
+
+        loan.setType(BookLoanType.RETURN);
+        loan.setActualReturnDate(Instant.now());
+
+        fineService.reverseLostFine(loan, request != null && Boolean.TRUE.equals(request.refundReplacement()));
+
+        if (request != null) {
+            appendNotes(loan, "Found", request.notes());
+        }
 
         return bookLoanMapper.toResponse(loan);
     }
@@ -284,7 +321,7 @@ public class BookLoanServiceImpl implements BookLoanService {
             throw new ForbiddenException("Maximum number of renewals reached");
         }
 
-        int newDuration = loan.getLoanDurationDays() + RENEWAL_EXTENSION_DAYS;
+        int newDuration = loan.getLoanDurationDays() + properties.loans().renewalExtensionDays();
 
         if (newDuration > MAX_LOAN_DAYS) {
             throw new ValidationException(
@@ -295,6 +332,7 @@ public class BookLoanServiceImpl implements BookLoanService {
         loan.setLoanDurationDays(newDuration);
         loan.setDueDate(loan.getCheckoutDate().plus(Duration.ofDays(newDuration)));
         loan.setRenewalCount(loan.getRenewalCount() + 1);
+        loan.setType(BookLoanType.RENEWAL);
 
         return bookLoanMapper.toResponse(loan);
     }
@@ -381,8 +419,74 @@ public class BookLoanServiceImpl implements BookLoanService {
 
 
     // =========================================
+    // JOB
+    // =========================================
+
+    @Override
+    @Transactional
+    public int markOverdueLoans() {
+        return bookLoanRepository.markOverdue(Instant.now());
+    }
+
+
+    // =========================================
     // RETURN / NOTES HELPERS
     // =========================================
+
+    /** Closes the loan as DAMAGED and charges for it. */
+    private void recordDamage(BookLoan loan, BigDecimal charge, String notes, String defaultReason) {
+
+        if (charge == null || charge.signum() <= 0) {
+            throw new ValidationException(
+                    "A damage charge greater than 0 is required for a damaged book");
+        }
+
+        loan.setStatus(BookLoanStatus.DAMAGED);
+        fineService.recordFine(
+                loan,
+                FineType.DAMAGE,
+                charge,
+                hasText(notes) ? notes.trim() : defaultReason
+        );
+    }
+
+    /** A damage charge makes no sense on a good copy, so reject it instead of silently ignoring it. */
+    private void rejectDamageCharge(BigDecimal charge) {
+        if (charge != null) {
+            throw new ValidationException(
+                    "Damage charge is only allowed when the book condition is DAMAGED");
+        }
+    }
+
+    /**
+     * A damaged or lost copy is gone for good, so it comes off the book's total. It already left
+     * availableCopies at checkout. If an admin has since set the counts so that no copy is out,
+     * there is nothing to take off.
+     */
+    private void writeOffCopy(BookLoan loan) {
+
+        Book book = getBookByIdForUpdate(loan.getBook().getId());
+
+        if (book.getTotalCopies() > book.getAvailableCopies()) {
+            book.setTotalCopies(book.getTotalCopies() - 1);
+            loan.setCopyWrittenOff(true);
+        }
+    }
+
+    /** Puts a found copy back on the shelf, and back on the total if it was taken off. */
+    private void restoreCopy(BookLoan loan) {
+
+        Book book = getBookByIdForUpdate(loan.getBook().getId());
+
+        if (loan.isCopyWrittenOff()) {
+            book.setTotalCopies(book.getTotalCopies() + 1);
+            loan.setCopyWrittenOff(false);
+        }
+
+        if (book.getAvailableCopies() < book.getTotalCopies()) {
+            book.setAvailableCopies(book.getAvailableCopies() + 1);
+        }
+    }
 
     private void requireActiveLoan(BookLoan loan) {
         if (!BookLoanRepository.ACTIVE_STATUSES.contains(loan.getStatus())) {

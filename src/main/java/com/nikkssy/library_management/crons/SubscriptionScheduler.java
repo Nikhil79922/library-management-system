@@ -15,9 +15,11 @@ public class SubscriptionScheduler {
 
     @Scheduled(fixedDelay = 30_000)
     public void deactivateExpiredSubscriptions() {
-        int updatedCount =  subscriptionService.deActivateExpiredSubscription();
+        int updatedCount = subscriptionService.deActivateExpiredSubscription();
 
-        log.info("Deactivated {} expired subscriptions", updatedCount);
+        if (updatedCount > 0) {
+            log.info("Deactivated {} expired subscriptions", updatedCount);
+        }
     }
 
 }

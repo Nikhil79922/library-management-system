@@ -22,6 +22,7 @@ public record PaymentResponse(
         PaymentStatus paymentStatus,
 
         BigDecimal amount,
+        BigDecimal refundedAmount,
 
         String currency,
 
