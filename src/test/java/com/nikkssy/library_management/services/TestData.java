@@ -79,6 +79,7 @@ final class TestData {
         payment.setAmount(new BigDecimal(amount));
         payment.setCurrency("INR");
         payment.setTransactionId("TXN-" + id);
+        payment.setGatewayPaymentLinkId("plink_" + id);
         return payment;
     }
 }

@@ -22,6 +22,7 @@ import com.nikkssy.library_management.repository.UserRepository;
 import com.nikkssy.library_management.services.businessLogic.payment.PaymentServiceImpl;
 import com.nikkssy.library_management.services.businessLogic.payment.resolver.PaymentStrategyResolver;
 import com.nikkssy.library_management.services.businessLogic.payment.strategy.PaymentStrategy;
+import com.nikkssy.library_management.services.businessLogic.payment.strategy.razorpay.RazorpayPaymentStrategy;
 import com.nikkssy.library_management.services.impl.FineService;
 import com.nikkssy.library_management.services.impl.RefundService;
 import com.nikkssy.library_management.services.impl.auth.AuthService;
@@ -87,9 +88,97 @@ class PaymentServiceImplTest {
         when(paymentRepository.findByTransactionIdForUpdate(payment.getTransactionId()))
                 .thenReturn(Optional.of(payment));
         lenient().when(gateway.verifyPayment(any(), any())).thenReturn(new PaymentVerificationResult(
-                true, "pay_7", "plink_7", PaymentStatus.CONFIRMED, payment.getAmount(), "INR"));
+                true, "pay_7", payment.getGatewayPaymentLinkId(), PaymentStatus.CONFIRMED, payment.getAmount(), "INR"));
 
-        service.paymentVerify(new PaymentVerifyRequest(payment.getTransactionId(), "pay_7", "token", "plink_7"));
+        service.paymentVerify(new PaymentVerifyRequest(
+                payment.getTransactionId(), "pay_7", "token", payment.getGatewayPaymentLinkId()));
+    }
+
+    // ---------- coming back from the gateway ----------
+
+    /** Stripe's return carries the session ID and nothing else from Stripe: that's enough. */
+    @Test
+    void stripeReturnIsVerifiedWithTheSessionAlone() {
+        Payment payment = TestData.payment(9, "120.00", PaymentStatus.PENDING);
+        payment.setPaymentGateway(PaymentGateways.STRIPE);
+        payment.setGatewayPaymentLinkId("cs_test_9");
+        when(resolver.resolve(PaymentGateways.STRIPE)).thenReturn(gateway);
+        when(paymentRepository.findByTransactionIdForUpdate("TXN-9")).thenReturn(Optional.of(payment));
+        when(gateway.verifyPayment(any(), any())).thenReturn(new PaymentVerificationResult(
+                true, "pi_9", "cs_test_9", PaymentStatus.CONFIRMED, new BigDecimal("120.00"), "inr"));
+        when(fineService.settleFinesForPayment(payment)).thenReturn(BigDecimal.ZERO);
+
+        PaymentVerificationResult result = service.paymentVerify(
+                new PaymentVerifyRequest("TXN-9", null, null, "cs_test_9"));
+
+        assertThat(result.paymentStatus()).isEqualTo(PaymentStatus.CONFIRMED);
+        assertThat(payment.getPaymentStatus()).isEqualTo(PaymentStatus.CONFIRMED);
+        assertThat(payment.getGatewayPaymentId()).isEqualTo("pi_9");
+    }
+
+    /** Already confirmed by the webhook: the return page just gets the answer, and nothing runs twice. */
+    @Test
+    void stripeReturnAfterTheWebhookChangesNothing() {
+        Payment payment = TestData.payment(9, "120.00", PaymentStatus.CONFIRMED);
+        payment.setPaymentGateway(PaymentGateways.STRIPE);
+        payment.setGatewayPaymentLinkId("cs_test_9");
+        payment.setGatewayPaymentId("pi_9");
+        when(paymentRepository.findByTransactionIdForUpdate("TXN-9")).thenReturn(Optional.of(payment));
+
+        PaymentVerificationResult result = service.paymentVerify(
+                new PaymentVerifyRequest("TXN-9", null, null, "cs_test_9"));
+
+        assertThat(result.paymentStatus()).isEqualTo(PaymentStatus.CONFIRMED);
+        verify(gateway, never()).verifyPayment(any(), any());
+        verify(fineService, never()).settleFinesForPayment(any());
+    }
+
+    /** A transaction ID with someone else's session is refused before the payment's state is shown. */
+    @Test
+    void aSessionThatIsNotThePaymentsIsRefused() {
+        Payment payment = TestData.payment(9, "120.00", PaymentStatus.CONFIRMED);
+        payment.setGatewayPaymentLinkId("cs_test_9");
+        when(paymentRepository.findByTransactionIdForUpdate("TXN-9")).thenReturn(Optional.of(payment));
+
+        assertThatThrownBy(() -> service.paymentVerify(
+                new PaymentVerifyRequest("TXN-9", null, null, "cs_test_other")))
+                .isInstanceOf(ValidationException.class)
+                .hasMessage("Invalid gateway reference ID");
+        verify(gateway, never()).verifyPayment(any(), any());
+    }
+
+    /** Not paid yet (Stripe still processing): nothing is confirmed, and the page keeps waiting. */
+    @Test
+    void anUnpaidStripeSessionIsNotConfirmed() {
+        Payment payment = TestData.payment(9, "120.00", PaymentStatus.PENDING);
+        payment.setPaymentGateway(PaymentGateways.STRIPE);
+        payment.setGatewayPaymentLinkId("cs_test_9");
+        when(resolver.resolve(PaymentGateways.STRIPE)).thenReturn(gateway);
+        when(paymentRepository.findByTransactionIdForUpdate("TXN-9")).thenReturn(Optional.of(payment));
+        when(gateway.verifyPayment(any(), any())).thenReturn(new PaymentVerificationResult(
+                false, "pi_9", "cs_test_9", PaymentStatus.PENDING, new BigDecimal("120.00"), "inr"));
+
+        assertThatThrownBy(() -> service.paymentVerify(
+                new PaymentVerifyRequest("TXN-9", null, null, "cs_test_9")))
+                .isInstanceOf(ValidationException.class);
+        assertThat(payment.getPaymentStatus()).isEqualTo(PaymentStatus.PENDING);
+        verify(fineService, never()).settleFinesForPayment(any());
+    }
+
+    /** Razorpay still needs its payment ID and signature, now checked by the strategy itself. */
+    @Test
+    void razorpayStillNeedsItsPaymentIdAndSignature() {
+        RazorpayPaymentStrategy razorpay = new RazorpayPaymentStrategy(new PaymentMapper(), null, "http://localhost:3000", "secret");
+        Payment payment = TestData.payment(9, "120.00", PaymentStatus.PENDING);
+
+        assertThatThrownBy(() -> razorpay.verifyPayment(payment,
+                new PaymentVerifyRequest("TXN-9", null, "sig", "plink_9")))
+                .isInstanceOf(ValidationException.class)
+                .hasMessage("Gateway payment ID is required");
+        assertThatThrownBy(() -> razorpay.verifyPayment(payment,
+                new PaymentVerifyRequest("TXN-9", "pay_9", " ", "plink_9")))
+                .isInstanceOf(ValidationException.class)
+                .hasMessage("Verification token is required");
     }
 
     // ---------- a payment that arrives late ----------

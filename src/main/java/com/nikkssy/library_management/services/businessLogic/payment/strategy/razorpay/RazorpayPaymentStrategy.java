@@ -89,6 +89,15 @@ public class RazorpayPaymentStrategy implements PaymentStrategy {
             PaymentVerifyRequest request
     ) {
         try {
+            // 0. Razorpay's return always carries both; the signature can't be checked without them.
+            if (request.gatewayPaymentId() == null || request.gatewayPaymentId().isBlank()) {
+                throw new ValidationException("Gateway payment ID is required");
+            }
+
+            if (request.verificationToken() == null || request.verificationToken().isBlank()) {
+                throw new ValidationException("Verification token is required");
+            }
+
             // 1. Validate internal references
             if (!payment.getGatewayPaymentLinkId()
                     .equals(request.gatewayReferenceId())) {

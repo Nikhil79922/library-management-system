@@ -27,6 +27,8 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 @Service
@@ -111,12 +113,19 @@ public class StripePaymentStrategy implements PaymentStrategy {
                                     SessionCreateParams.Mode.PAYMENT
                             )
 
-                            // Success redirect
+                            // Success redirect. It carries what POST /payments/verify needs
+                            // (session and transaction IDs), so the page confirms the payment
+                            // straight away instead of waiting for the webhook or the cron.
                             .setSuccessUrl(
                                     frontendBaseUrl
                                             + "/payment-success/"
                                             + paymentId
                                             + "?session_id={CHECKOUT_SESSION_ID}"
+                                            + "&transaction_id="
+                                            + URLEncoder.encode(
+                                                    payment.getTransactionId(),
+                                                    StandardCharsets.UTF_8
+                                            )
                             )
 
                             // Cancel redirect
