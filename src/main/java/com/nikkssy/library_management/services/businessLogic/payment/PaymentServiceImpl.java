@@ -249,7 +249,18 @@ public class PaymentServiceImpl implements PaymentService {
                                 + request.transactionId()
                 ));
 
-        if (payment.getGatewayPaymentId() != null
+        // The checkout session or payment link this payment was opened with. Checked before
+        // anything is returned, so a transaction ID on its own tells nobody anything.
+        if (!Objects.equals(payment.getGatewayPaymentLinkId(), request.gatewayReferenceId())) {
+            throw new ValidationException("Invalid gateway reference ID");
+        }
+
+        // Razorpay sends its payment ID back; Stripe's return carries only the session ID.
+        boolean gatewayPaymentIdGiven = request.gatewayPaymentId() != null
+                && !request.gatewayPaymentId().isBlank();
+
+        if (gatewayPaymentIdGiven
+                && payment.getGatewayPaymentId() != null
                 && !payment.getGatewayPaymentId().equals(request.gatewayPaymentId())) {
             throw new ValidationException("Invalid gateway payment ID");
         }
