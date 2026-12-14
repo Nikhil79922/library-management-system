@@ -52,7 +52,7 @@
                 <!-- HEADER -->
                 <tr>
                     <td class="px" bgcolor="#0a0a09" style="background:#0a0a09;border-bottom:2px solid #d6b56c;padding:30px 44px;">
-                        <a th:href="${appUrl}" style="font-family:'Cormorant Garamond',Georgia,'Times New Roman',serif;font-size:32px;line-height:1;color:#f2ede1;text-decoration:none;letter-spacing:-.3px;">Donrifa</a>
+                        <a th:href="${appUrl}" style="font-family:'Cormorant Garamond',Georgia,'Times New Roman',serif;font-size:32px;line-height:1;color:#f2ede1;text-decoration:none;letter-spacing:-.3px;">Folio</a>
                     </td>
                 </tr>
 
@@ -72,9 +72,9 @@
                             <a class="link" th:href="'mailto:' + ${supportEmail}" style="color:#7d5d22;">Contact the library</a>
                         </div>
                         <div class="t-muted" style="margin-top:14px;font-size:12px;line-height:1.7;color:#676157;">
-                            You're receiving this because you have a Donrifa account. Replies to this address aren't read.<br>
+                            You're receiving this because you have a Folio account. Replies to this address aren't read.<br>
                             <th:block th:if="${address != null and !address.isEmpty()}"><span th:text="${address}">Address</span><br></th:block>
-                            &copy; <span th:text="${year}">2026</span> Donrifa
+                            &copy; <span th:text="${year}">2026</span> Folio
                         </div>
                     </td>
                 </tr>

@@ -2,7 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{email/layout :: layout('Confirm your email', |${otp} is your confirmation code.|, ~{::content})}">
 <!--/*
-  Suggested subject: Confirm your email for Donrifa
+  Suggested subject: Confirm your email for Folio
   Variables: name, otp, expiryMinutes
 */-->
 <body>
@@ -11,7 +11,7 @@
     <th:block th:replace="~{email/components :: hello(${name})}"></th:block>
     <p class="t-body" style="margin:0 0 0px;font-size:16px;line-height:1.65;color:#37332c;">Enter this code to confirm your address and carry on creating your account.</p>
     <th:block th:replace="~{email/components :: code(${otp}, ${expiryMinutes})}"></th:block>
-    <p class="t-muted" style="margin:24px 0 0;font-size:14px;line-height:1.6;color:#676157;">Didn't create a Donrifa account? Ignore this email and nothing happens.</p>
+    <p class="t-muted" style="margin:24px 0 0;font-size:14px;line-height:1.6;color:#676157;">Didn't create a Folio account? Ignore this email and nothing happens.</p>
     <th:block th:replace="~{email/components :: signoff}"></th:block>
 </th:block>
 </body>
